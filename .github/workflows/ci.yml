@@ -1,19 +1,28 @@
 name: CI
 
 on:
-  # 只手动触发：库很小，不必为每次 push 烧额度；JitPack 由 tag 触发。
+  push:
+    branches: [main]
+    tags: ['*']
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
-    name: 单测 + 出包
+    name: 测试 + lint + 出包
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
+      - uses: gradle/actions/wrapper-validation@v4
 
       - uses: actions/setup-java@v4
         with:
@@ -22,11 +31,19 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: 单元测试（纯 JVM，不联网）
-        run: ./gradlew :appupdate:testDebugUnitTest --stacktrace
+      - name: 版本校验（tag 必须等于 libVersion）
+        if: github.ref_type == 'tag'
+        run: |
+          TAG="${{ github.ref_name }}"
+          LIB=$(grep -E '^libVersion=' gradle.properties | cut -d= -f2 | tr -d ' \r')
+          echo "tag=$TAG libVersion=$LIB"
+          if [ "$TAG" != "$LIB" ]; then
+            echo "::error::tag $TAG does not match libVersion $LIB"
+            exit 1
+          fi
 
-      - name: 编译 AAR 与 sample
-        run: ./gradlew :appupdate:assembleRelease :sample:assembleDebug --stacktrace
+      - name: 单测 + lint + 出包 + 发布命令验证
+        run: ./gradlew check :appupdate:lintRelease :sample:assembleDebug :appupdate:publishToMavenLocal --stacktrace
 
       - name: 上传测试报告
         if: always()
