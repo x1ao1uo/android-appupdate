@@ -80,4 +80,29 @@ class UpdateManifestTest {
         assertFalse(manifest.forcesUpdate(7))
         assertFalse(manifest.forcesUpdate(9))
     }
+
+    /** 真实发布产物：zcgl 的 tools/gen-manifest.sh 生成，逐字节贴进来当契约夹具。 */
+    @Test
+    fun `parses real published manifest`() {
+        val json = """
+            {
+              "versionCode": 1,
+              "versionName": "0.1.0",
+              "apkUrl": "http://120.76.56.33:2828/zcgl/app/zcgl-0.1.0.apk",
+              "sha256": "905fafa45076b80dcf1463caf2db8f19f47d4dde76bd660d072d655484c4abe9",
+              "sizeBytes": 3389855,
+              "notes": "首个接入在线更新能力的版本：下载走系统 DownloadManager，安装走 PackageInstaller 会话，安装结果可回传。",
+              "minSupportedVersionCode": 0
+            }
+        """.trimIndent()
+
+        val manifest = ManifestJson.parse(json)
+
+        assertEquals(1L, manifest?.versionCode)
+        assertEquals("0.1.0", manifest?.versionName)
+        assertEquals("http://120.76.56.33:2828/zcgl/app/zcgl-0.1.0.apk", manifest?.apkUrl)
+        assertEquals(3389855L, manifest?.sizeBytes)
+        assertFalse(manifest!!.forcesUpdate(1))
+        assertTrue(manifest.isNewerThan(0))
+    }
 }

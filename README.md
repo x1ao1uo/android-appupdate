@@ -94,6 +94,7 @@ AppUpdate.openUnknownSourcesSettings(context)
 
 - 未知字段忽略；解析失败 / 非 200 / 超时一律按「没有更新」处理，**不会崩、不会弹错**。
 - 清单地址建议 `Cache-Control: no-store`，否则用户拿到旧清单永远不提示更新。
+- **只认上面这一套字段**。XUpdate 的 `Code / UpdateStatus / VersionCode / DownloadUrl / ApkSize(KiB) / ApkMd5` 不支持，也不做别名兼容：那套没有「最低可运行版本」概念，强制只能是全员强制，且 `ApkSize` 单位是 KiB、校验是 MD5，与本库的 `minSupportedVersionCode` + SHA-256 语义不同。要复用旧清单请先在服务端转换一次。
 
 ### API
 
@@ -148,6 +149,8 @@ AppUpdate.download(context)  // then install automatically
 ```
 
 Regularly signed apps **cannot** install silently — the system always shows one confirmation. That is Android's design; silent install requires a platform signature, Device Owner, or root/Shizuku.
+
+Manifest keys are exactly `versionCode / versionName / apkUrl / sha256 / sizeBytes / notes / minSupportedVersionCode`. The XUpdate schema (`Code / UpdateStatus / DownloadUrl / ApkSize` in KiB, `ApkMd5`) is deliberately **not** aliased: it has no "minimum supported version" concept and checks MD5, not SHA-256.
 
 ---
 
