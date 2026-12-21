@@ -59,7 +59,7 @@ dependencies {
     testImplementation(libs.mockwebserver)
 }
 
-// JitPack 坐标：com.github.x1ao1uo.android-appupdate:appupdate:<tag>
+// JitPack 实际坐标：com.github.x1ao1uo:android-appupdate:<tag>（JitPack 会把下面两项折叠成这个坐标）
 afterEvaluate {
     publishing {
         publications {
@@ -68,6 +68,31 @@ afterEvaluate {
                 groupId = "com.github.x1ao1uo.android-appupdate"
                 artifactId = "appupdate"
                 version = project.findProperty("libVersion") as String? ?: "0.1.0"
+                pom {
+                    name.set("android-appupdate")
+                    description.set(
+                        "Minimal Android in-app update library: DownloadManager + PackageInstaller, official APIs only.",
+                    )
+                    url.set("https://github.com/x1ao1uo/android-appupdate")
+                    licenses {
+                        license {
+                            name.set("The Apache License, Version 2.0")
+                            url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                        }
+                    }
+                    developers {
+                        developer {
+                            id.set("x1ao1uo")
+                            name.set("x1ao1uo")
+                            url.set("https://github.com/x1ao1uo")
+                        }
+                    }
+                    scm {
+                        url.set("https://github.com/x1ao1uo/android-appupdate")
+                        connection.set("scm:git:https://github.com/x1ao1uo/android-appupdate.git")
+                        developerConnection.set("scm:git:ssh://git@github.com/x1ao1uo/android-appupdate.git")
+                    }
+                }
             }
         }
     }
