@@ -17,6 +17,24 @@ public data class AppUpdateConfig(
     /** 是否允许漫游时下载。默认 true（与 0.1.x 行为一致）。 */
     val allowedOverRoaming: Boolean = true,
 ) {
+    /**
+     * 0.1.x 的 4 参构造签名，保留以维持 JVM 二进制兼容；
+     * 等价于把下载网络开关都设为默认的 `true`。
+     */
+    public constructor(
+        manifestUrl: String,
+        timeoutMs: Int,
+        verifySha256: Boolean,
+        autoInstall: Boolean,
+    ) : this(
+        manifestUrl = manifestUrl,
+        timeoutMs = timeoutMs,
+        verifySha256 = verifySha256,
+        autoInstall = autoInstall,
+        allowedOverMetered = true,
+        allowedOverRoaming = true,
+    )
+
     init {
         require(manifestUrl.isNotBlank()) { "manifestUrl must not be blank" }
         require(timeoutMs > 0) { "timeoutMs must be positive" }
