@@ -42,10 +42,18 @@ internal object ManifestJson {
         isLenient = true
     }
 
-    /** 解析失败、或不是 JSON 对象，一律返回 null（调用方按“没有更新”处理）。 */
+    /**
+     * 解析失败、不是 JSON 对象、或 `apkUrl` 不是 http(s) 地址，一律返回 null；
+     * 调用方 [AppUpdate.check] 会把它呈现为 `Failed(InstallStatus.NETWORK_ERROR)`。
+     */
     fun parse(text: String?): UpdateManifest? {
         val trimmed = text?.trim().orEmpty()
         if (trimmed.length < 2 || !trimmed.startsWith("{")) return null
-        return runCatching { json.decodeFromString<UpdateManifest>(trimmed) }.getOrNull()
+        val manifest = runCatching { json.decodeFromString<UpdateManifest>(trimmed) }.getOrNull()
+            ?: return null
+        if (!manifest.apkUrl.startsWith("http://") && !manifest.apkUrl.startsWith("https://")) {
+            return null
+        }
+        return manifest
     }
 }

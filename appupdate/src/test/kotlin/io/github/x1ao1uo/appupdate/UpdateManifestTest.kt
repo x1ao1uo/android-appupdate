@@ -81,6 +81,21 @@ class UpdateManifestTest {
         assertFalse(manifest.forcesUpdate(9))
     }
 
+    @Test
+    fun `parse rejects blank or non-http apkUrl`() {
+        assertNull(ManifestJson.parse("""{"versionCode":6,"apkUrl":""}"""))
+        assertNull(ManifestJson.parse("""{"versionCode":6,"apkUrl":"ftp://x/a.apk"}"""))
+        assertNull(ManifestJson.parse("""{"versionCode":6,"apkUrl":"not-a-url"}"""))
+        assertEquals(
+            "https://h/a.apk",
+            ManifestJson.parse("""{"versionCode":6,"apkUrl":"https://h/a.apk"}""")?.apkUrl,
+        )
+        assertEquals(
+            "http://h/a.apk",
+            ManifestJson.parse("""{"versionCode":6,"apkUrl":"http://h/a.apk"}""")?.apkUrl,
+        )
+    }
+
     /** 真实发布产物：zcgl 的 tools/gen-manifest.sh 生成，逐字节贴进来当契约夹具。 */
     @Test
     fun `parses real published manifest`() {
