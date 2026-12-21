@@ -57,7 +57,7 @@ internal class UpdateInstaller(
             }
             sessionId = installer.createSession(params)
             // 先记账再写字节：会话一旦提交，进程就可能随时被系统杀掉。
-            journal.begin(archiveCode, sessionId)
+            journal.beginInstall(archiveCode, sessionId)
             val session = installer.openSession(sessionId)
             try {
                 session.openWrite("base.apk", 0, apk.length()).use { output ->
