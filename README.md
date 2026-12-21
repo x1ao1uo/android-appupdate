@@ -157,3 +157,17 @@ Manifest keys are exactly `versionCode / versionName / apkUrl / sha256 / sizeByt
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
+
+## 装完之后的「结果认定」
+
+系统的安装结果是**不可靠的**：提交 `PackageInstaller` 会话之后，进程随时会被杀掉（换包必然杀），
+用户还可能不走库弹的确认页、而是点系统下载通知用系统安装器装好。这两种情况都会给在途会话回
+`FAILURE_ABORTED` 之类的回执——照单全收就会把成功的升级报成失败。
+
+所以库在提交会话前记一笔账（目标 `versionCode` + 会话 id），下次启动先对账：
+
+1. 已装版本号 ≥ 目标 → 判定 `Installed`，清账，**忽略任何失败回执**；
+2. 没有在途记录、或会话 id 对不上的失败回执 → 直接丢弃（成功回执仍然认）；
+3. 只有在途安装真实失败（被拦、签名冲突等）才会进 `Failed`。
+
+`configure(context, config)` 会在初始化时立刻对账；用旧的 `configure(config)` 则在第一次 `check` 时对账。

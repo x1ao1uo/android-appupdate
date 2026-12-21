@@ -17,6 +17,7 @@ import java.security.MessageDigest
 internal class UpdateInstaller(
     private val context: Context,
     private val config: AppUpdateConfig,
+    private val journal: UpdateJournal,
 ) {
 
     /** 返回 null 表示会话已提交（结果异步来）；非 null 表示提交前的拦截原因。 */
@@ -55,6 +56,8 @@ internal class UpdateInstaller(
                 setSize(apk.length())
             }
             sessionId = installer.createSession(params)
+            // 先记账再写字节：会话一旦提交，进程就可能随时被系统杀掉。
+            journal.begin(archiveCode, sessionId)
             val session = installer.openSession(sessionId)
             try {
                 session.openWrite("base.apk", 0, apk.length()).use { output ->
@@ -70,6 +73,7 @@ internal class UpdateInstaller(
             if (sessionId != -1) {
                 runCatching { installer.abandonSession(sessionId) }
             }
+            journal.clear()
             InstallStatus.FAILURE
         }
     }

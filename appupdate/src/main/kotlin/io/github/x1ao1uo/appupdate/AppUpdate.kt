@@ -36,12 +36,22 @@ object AppUpdate {
 
     private var pendingApk: File? = null
     private var pendingUserAction: Intent? = null
+    private var journalRef: UpdateJournal? = null
 
     /** 初始化。重复调用会重置状态。 */
     fun configure(config: AppUpdateConfig) {
         this.config = config
         this.customSource = null
         reset()
+    }
+
+    /**
+     * 初始化并**立刻对账**。上一次装到一半就被系统杀掉（换包必然杀）时，
+     * 只有这里能认出「其实已经装上了」，不会等用户下次看到一条假的失败提示。
+     */
+    fun configure(context: Context, config: AppUpdateConfig) {
+        configure(config)
+        reconcile(context.applicationContext)
     }
 
     /** 换掉默认的 HTTP 清单来源（自建 CDN、灰度、测试夹具都从这里接）。 */
@@ -62,6 +72,10 @@ object AppUpdate {
             _state.value = UpdateState.Failed(InstallStatus.NOT_CONFIGURED)
             return null
         }
+        // 先对账：上一轮已经装好了，就别再当成「没更新」，更别把失败回执当成事实。
+        if (reconcile(app)) return null
+        // 本进程刚认出「升级完成」时不要再往下查：查完会收敛回 Idle，把完成提示顶掉。
+        if (_state.value is UpdateState.Installed) return null
         _state.value = UpdateState.Checking
         val fetched = (customSource ?: HttpUpdateSource(cfg.manifestUrl, cfg.timeoutMs)).fetch()
         if (fetched == null) {
@@ -100,13 +114,20 @@ object AppUpdate {
                     )
                 }
                 if (lastStatus != DownloadManager.STATUS_SUCCESSFUL) {
-                    _state.value = UpdateState.Failed(InstallStatus.DOWNLOAD_ERROR)
+                    val reason = withContext(Dispatchers.IO) { downloader.failureReason(id) }
+                    _state.value = UpdateState.Failed(
+                        InstallStatus.DOWNLOAD_ERROR,
+                        "status=$lastStatus reason=$reason",
+                    )
                     return@launch
                 }
                 _state.value = UpdateState.Verifying
                 val apk = withContext(Dispatchers.IO) { downloader.completedFile(id) }
                 if (apk == null) {
-                    _state.value = UpdateState.Failed(InstallStatus.DOWNLOAD_ERROR)
+                    _state.value = UpdateState.Failed(
+                        InstallStatus.DOWNLOAD_ERROR,
+                        "no local file, status=$lastStatus",
+                    )
                     return@launch
                 }
                 pendingApk = apk
@@ -158,8 +179,21 @@ object AppUpdate {
     }
 
     internal fun onInstallResult(context: Context, intent: Intent) {
-        val rawStatus = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        when (val status = InstallStatus.fromPackageInstaller(rawStatus)) {
+        val app = context.applicationContext
+        val book = journal(app)
+        val sessionId = intent.getIntExtra(InstallResultReceiver.EXTRA_SESSION_ID, 0)
+        val status = InstallStatus.fromPackageInstaller(
+            intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE),
+        )
+
+        // 1) 磁盘上的事实优先。系统换包时会给在途会话回 FAILURE_ABORTED / FAILURE_CONFLICT，
+        //    那不是失败，是「用别的方式（比如点系统下载通知）装好了」。以已装版本号为准。
+        if (reconcile(app)) return
+
+        // 2) 历史遗留或别的会话的回执，丢掉，别拿去覆盖真实状态。
+        if (InstallReconciliation.isStale(status, book.targetCode, sessionId, book.sessionId)) return
+
+        when (status) {
             InstallStatus.PENDING_USER_ACTION -> {
                 val confirm = intent.readIntent(Intent.EXTRA_INTENT)
                 if (confirm == null) {
@@ -168,25 +202,49 @@ object AppUpdate {
                 }
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 val started = runCatching {
-                    context.applicationContext.startActivity(confirm)
+                    app.startActivity(confirm)
                 }.isSuccess
                 if (!started) pendingUserAction = confirm
                 _state.value = UpdateState.Installing
             }
 
             InstallStatus.SUCCESS -> {
-                val app = context.applicationContext
                 val installed = currentVersionCode(app.packageManager, app.packageName) ?: 0L
+                book.clear()
                 pendingApk = null
                 _state.value = UpdateState.Installed(installed)
             }
 
-            else -> _state.value = UpdateState.Failed(
-                status = status,
-                detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE),
-            )
+            else -> {
+                book.clear()
+                _state.value = UpdateState.Failed(
+                    status = status,
+                    detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE),
+                )
+            }
         }
     }
+
+    /**
+     * 用记账本对账：目标版本已经装上，就算升级成功，并清掉在途记录。
+     *
+     * @return true 表示认出了「升级已完成」，状态已置为 [UpdateState.Installed]
+     */
+    internal fun reconcile(context: Context): Boolean {
+        val app = context.applicationContext
+        val book = journal(app)
+        val target = book.targetCode
+        if (target <= 0L) return false
+        val installed = currentVersionCode(app.packageManager, app.packageName) ?: 0L
+        if (!InstallReconciliation.isInstalled(target, installed)) return false
+        book.clear()
+        pendingApk = null
+        _state.value = UpdateState.Installed(installed)
+        return true
+    }
+
+    private fun journal(context: Context): UpdateJournal =
+        journalRef ?: UpdateJournal(context).also { journalRef = it }
 
     private fun installNow(
         app: Context,
@@ -200,7 +258,7 @@ object AppUpdate {
             _state.value = UpdateState.Failed(InstallStatus.PERMISSION_REQUIRED)
             return
         }
-        val blocked = UpdateInstaller(app, cfg).install(apk, manifest)
+        val blocked = UpdateInstaller(app, cfg, journal(app)).install(apk, manifest)
         _state.value = if (blocked == null) {
             UpdateState.Installing
         } else {

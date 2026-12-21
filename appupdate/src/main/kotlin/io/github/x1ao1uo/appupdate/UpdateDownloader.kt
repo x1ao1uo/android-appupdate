@@ -32,6 +32,9 @@ internal class UpdateDownloader(private val context: Context) {
             if (manifest.notes.isNotBlank()) setDescription(manifest.notes.take(120))
             setMimeType(APK_MIME_TYPE)
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            // 产品决定：不做任何网络类型限制，移动网络、漫游都直接下，别让用户「等 Wi-Fi」。
+            setAllowedOverMetered(true)
+            setAllowedOverRoaming(true)
             setDestinationInExternalFilesDir(
                 context,
                 Environment.DIRECTORY_DOWNLOADS,
@@ -69,6 +72,9 @@ internal class UpdateDownloader(private val context: Context) {
         return if (uri.scheme == "file") uri.path?.let(::File) else null
     }
 
+    /** 下载失败时系统的原因码（[DownloadManager.COLUMN_REASON]），查不到就是 0。 */
+    fun failureReason(id: Long): Int = query(id)?.reason ?: 0
+
     private fun query(id: Long): Snapshot? {
         val query = DownloadManager.Query().setFilterById(id)
         manager.query(query).use { cursor ->
@@ -84,6 +90,9 @@ internal class UpdateDownloader(private val context: Context) {
                 localUri = cursor.getString(
                     cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI),
                 ),
+                reason = runCatching {
+                    cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                }.getOrDefault(0),
             )
         }
     }
@@ -93,6 +102,7 @@ internal class UpdateDownloader(private val context: Context) {
         val downloadedBytes: Long,
         val totalBytes: Long,
         val localUri: String?,
+        val reason: Int,
     )
 
     private companion object {
