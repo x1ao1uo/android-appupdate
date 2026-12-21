@@ -1,0 +1,8 @@
+jdk:
+  - openjdk21
+
+before_install:
+  - yes | sdkmanager "platforms;android-37" >/dev/null 2>&1 || true
+
+install:
+  - ./gradlew :appupdate:publishToMavenLocal -x test --no-daemon

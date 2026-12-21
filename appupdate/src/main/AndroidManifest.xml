@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- PackageInstaller 对普通签名应用同样要求这条权限 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!-- exported=false：只接收本 App 自己 PendingIntent 发出的安装结果 -->
+        <receiver
+            android:name="io.github.x1ao1uo.appupdate.InstallResultReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="io.github.x1ao1uo.appupdate.INSTALL_RESULT" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

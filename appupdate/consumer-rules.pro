@@ -1,0 +1,1 @@
+-keep class io.github.x1ao1uo.appupdate.InstallResultReceiver { *; }

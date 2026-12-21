@@ -1,0 +1,16 @@
+# ---- 构建产物 ----
+build/
+**/build/
+.gradle/
+.kotlin/
+local.properties
+
+# ---- IDE / 系统 ----
+*.iml
+/.idea
+.DS_Store
+
+# ---- 签名（本库不含任何证书）----
+*.jks
+*.keystore
+keystore.properties
