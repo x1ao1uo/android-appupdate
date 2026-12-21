@@ -1,5 +1,34 @@
 # Changelog
 
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-21
+
+### Added
+
+- `InstallStatus.TIMEOUT`（映射 API 34+ 的 `STATUS_FAILURE_TIMEOUT`）
+- `AppUpdate.setSource(UpdateSource)`；`AppUpdate.source(...)` 标记 `@Deprecated`
+- `AppUpdate.cancel()`：取消在途下载（`Downloading` / `Verifying` → `Idle`；`Installing` 不可取消）
+- `AppUpdateConfig.allowedOverMetered` / `allowedOverRoaming`（默认 `true`，与 0.1.x 行为一致）
+- `appupdate` 模块开启 Kotlin explicit API mode
+- 发布 POM 元数据：license、developer、https scm
+- CI 门禁：push（main / tag）与 PR 自动触发，跑 `check` + `lintRelease` + `publishToMavenLocal` + wrapper 校验，tag 与 `libVersion` 不一致时失败；引入 Dependabot
+- Gradle 依赖校验（`gradle/verification-metadata.xml`）
+- README 英文段补到与中文对等，新增 18 项 InstallStatus 对照表、JitPack / License 徽章；CHANGELOG 改为 Keep a Changelog 格式
+- 社区文件：SECURITY / CONTRIBUTING / CODE_OF_CONDUCT / SUPPORT / issue 与 PR 模板；`sample/README.md`
+
+### Changed
+
+- 工具链升级：AGP 9.3.2 → 9.5.3、Kotlin 2.3.0 → 2.5.0、Gradle 9.7.1 → 9.9.4、coroutines 1.10.1 → 1.11.0、serialization 1.9.0 → 1.13.0；两个模块加 Java toolchain 21 + `-Xjdk-release=17`（Robolectric 跑 SDK 37 需要 Java 21）
+- 依赖划分：`kotlinx-coroutines-core` 显式 `api`，`kotlinx-coroutines-android` 改 `implementation`
+- `InstallResultReceiver` 与两个 intent 常量改为 `internal`（JVM 类名不变，manifest 里的静态注册照常工作）
+- `UpdateJournal` 中必须同步落盘的写入加 `@SuppressLint("ApplySharedPref")` 并注明原因
+
 ## [0.1.2] - 2026-12-21
 
 修掉会让库在真实设备上直接坏掉的缺陷（主线程 ANR、API 24–30 安装必败、`install()` 空操作），并补齐进程被杀后的恢复。
@@ -29,21 +58,31 @@
 - `UpdateSource.fetch()` 返回 null → `Failed(NETWORK_ERROR)`（与实现一致，此前文档写成「按没有更新处理」）
 - `source()` 与 `configure()` 调用顺序无关（`configure` 不再清掉自定义来源）
 
-## 0.1.1 — 2026-12-21
+## [0.1.1] - 2026-12-21
 
 修一个会「把成功的升级报成失败」的问题，并明确不做网络类型限制。
+
+### Added
 
 - **新增在途安装记账本**（`UpdateJournal`，SharedPreferences）：提交安装会话前记下目标 `versionCode` 与会话 id
 - **新增对账**（`InstallReconciliation`）：下次启动时若已装版本号达到目标，直接判定为 `Installed`。系统换包时给在途会话回的 `FAILURE_ABORTED` / `FAILURE_CONFLICT` 不再被当成失败
 - **丢弃历史回执**：没有在途记录、或会话 id 对不上的失败回执一律忽略（成功回执仍然认）
 - **`configure(context, config)` 重载**：初始化时立刻对账，完成提示不会再被后续检查顶成 `Idle`
-- 下载器显式 `setAllowedOverMetered(true)` + `setAllowedOverRoaming(true)`：移动网络、漫游都直连下载，不引导「等 Wi-Fi」
-- 下载失败的 `Failed.detail` 带上 `DownloadManager.COLUMN_REASON` 原因码，便于定位
 - 新增 7 个单测覆盖对账规则（含本次真实事故：改点系统下载通知装好后收到 `FAILURE_ABORTED`）
 
-## 0.1.0 — 2026-12-21
+### Changed
+
+- 下载器显式 `setAllowedOverMetered(true)` + `setAllowedOverRoaming(true)`：移动网络、漫游都直连下载，不引导「等 Wi-Fi」
+
+### Fixed
+
+- 下载失败的 `Failed.detail` 带上 `DownloadManager.COLUMN_REASON` 原因码，便于定位
+
+## [0.1.0] - 2026-12-21
 
 首个可用版本。
+
+### Added
 
 - `AppUpdate.configure / state / check / download / install / openUnknownSourcesSettings / consumePendingUserAction / reset`
 - 清单：`versionCode / versionName / apkUrl / sha256 / sizeBytes / notes / minSupportedVersionCode`，未知字段忽略，坏 JSON 按「无更新」处理
@@ -52,3 +91,9 @@
 - 安装：`PackageInstaller` 会话（`MODE_FULL_INSTALL` + `USER_ACTION_REQUIRED`），写流 → `fsync` → `commit`
 - 回执：库清单静态注册 `InstallResultReceiver`（`exported=false`），`EXTRA_STATUS` 映射为 `InstallStatus` 枚举
 - 15 个纯 JVM 单测：清单解析、状态码映射、版本比较、SHA-256、进度换算
+
+[Unreleased]: https://github.com/x1ao1uo/android-appupdate/compare/0.2.0...HEAD
+[0.2.0]: https://github.com/x1ao1uo/android-appupdate/compare/0.1.2...0.2.0
+[0.1.2]: https://github.com/x1ao1uo/android-appupdate/compare/0.1.1...0.1.2
+[0.1.1]: https://github.com/x1ao1uo/android-appupdate/compare/0.1.0...0.1.1
+[0.1.0]: https://github.com/x1ao1uo/android-appupdate/releases/tag/0.1.0
