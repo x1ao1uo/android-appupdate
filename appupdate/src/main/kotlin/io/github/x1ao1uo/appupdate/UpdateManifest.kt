@@ -20,7 +20,7 @@ import kotlinx.serialization.json.Json
  * ```
  */
 @Serializable
-data class UpdateManifest(
+public data class UpdateManifest(
     val versionCode: Long,
     val versionName: String = "",
     val apkUrl: String,
@@ -30,10 +30,10 @@ data class UpdateManifest(
     val minSupportedVersionCode: Long = 0L,
 ) {
     /** 是否比本机新。 */
-    fun isNewerThan(currentVersionCode: Long): Boolean = versionCode > currentVersionCode
+    public fun isNewerThan(currentVersionCode: Long): Boolean = versionCode > currentVersionCode
 
     /** 本机版本低于底线，必须更新。 */
-    fun forcesUpdate(currentVersionCode: Long): Boolean =
+    public fun forcesUpdate(currentVersionCode: Long): Boolean =
         minSupportedVersionCode > currentVersionCode
 }
 

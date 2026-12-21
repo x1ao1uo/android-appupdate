@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - 除 [check] 外，公开方法在主线程调用；[state] 可在任意线程收集。
  * - [source] 与 [configure] 的调用顺序无关。
  */
-object AppUpdate {
+public object AppUpdate {
 
     @Volatile private var config: AppUpdateConfig? = null
     @Volatile private var customSource: UpdateSource? = null
@@ -43,7 +43,7 @@ object AppUpdate {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
 
     /** 唯一状态出口。Compose、View、Service 都能用。 */
-    val state: StateFlow<UpdateState> = _state.asStateFlow()
+    public val state: StateFlow<UpdateState> = _state.asStateFlow()
 
     // lazy：首次真正启动协程时才碰 Dispatchers.Main，纯 JVM 单测可以只测判定函数
     private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
@@ -79,7 +79,7 @@ object AppUpdate {
     private const val NO_DOWNLOAD = -1L
 
     /** 初始化。重复调用会重置状态；不会清掉 [source] 设置的自定义来源。 */
-    fun configure(config: AppUpdateConfig) {
+    public fun configure(config: AppUpdateConfig) {
         this.config = config
         reset()
     }
@@ -89,20 +89,20 @@ object AppUpdate {
      * 上一次装到一半就被系统杀掉（换包必然杀）时，只有这里能认出「其实已经装上了」。
      * 用单参 [configure] 时，恢复会在首次 [check] 时进行。
      */
-    fun configure(context: Context, config: AppUpdateConfig) {
+    public fun configure(context: Context, config: AppUpdateConfig) {
         configure(config)
         val app = rememberContext(context)
         scope.launch { recover(app) }
     }
 
     /** 换掉默认的 HTTP 清单来源（自建 CDN、灰度、测试夹具都从这里接）。与 [configure] 调用顺序无关。 */
-    fun setSource(source: UpdateSource) {
+    public fun setSource(source: UpdateSource) {
         customSource = source
     }
 
     /** 旧名字，等价于 [setSource]。 */
     @Deprecated("Use setSource()", ReplaceWith("setSource(source)"))
-    fun source(source: UpdateSource) = setSource(source)
+    public fun source(source: UpdateSource): Unit = setSource(source)
 
     /**
      * 拉清单并比较版本。
@@ -112,7 +112,7 @@ object AppUpdate {
      * - 并发调用会合并成一次请求；下载/安装进行中或状态为 [UpdateState.Installed] 时直接返回 null，不发起检查。
      * - 上一次安装已完成时先对账，认出已装并置为 [UpdateState.Installed] 后返回 null。
      */
-    suspend fun check(context: Context): UpdateManifest? {
+    public suspend fun check(context: Context): UpdateManifest? {
         val app = rememberContext(context)
         val cfg = config
         if (cfg == null) {
@@ -177,7 +177,7 @@ object AppUpdate {
      * - 重复调用会取消上一轮（含系统下载条目）并重新开始；[reset] / [configure] 也会取消在途下载。
      * - `autoInstall = false` 时，下载完成后状态回到 [UpdateState.Available]，由宿主调用 [install]。
      */
-    fun download(context: Context) {
+    public fun download(context: Context) {
         val app = rememberContext(context)
         val cfg = config
         if (cfg == null) {
@@ -261,7 +261,7 @@ object AppUpdate {
      * 安装 [download] 下载好的包（`autoInstall = false` 时由宿主触发，或失败后重试）。
      * 在 IO 线程执行，不阻塞调用线程。
      */
-    fun install(context: Context) {
+    public fun install(context: Context) {
         val app = rememberContext(context)
         val cfg = config ?: return
         if (_state.value is UpdateState.Installing) return
@@ -307,7 +307,7 @@ object AppUpdate {
     }
 
     /** 引导用户去开“安装未知应用”。 */
-    fun openUnknownSourcesSettings(context: Context) {
+    public fun openUnknownSourcesSettings(context: Context) {
         val app = context.applicationContext
         val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Intent(
@@ -324,14 +324,14 @@ object AppUpdate {
     /**
      * 取走系统确认页的 Intent（库默认已自动拉起；只有在自动拉起失败时才需要宿主自己处理）。
      */
-    fun consumePendingUserAction(): Intent? {
+    public fun consumePendingUserAction(): Intent? {
         val intent = pendingUserAction
         pendingUserAction = null
         return intent
     }
 
     /** 回到 [UpdateState.Idle]，取消在途下载并清掉临时文件引用。 */
-    fun reset() {
+    public fun reset() {
         cancelDownload()
         pendingInstall = null
         pendingUserAction = null
@@ -343,7 +343,7 @@ object AppUpdate {
      * 状态为 [UpdateState.Downloading] / [UpdateState.Verifying] 时回到 [UpdateState.Idle]；
      * 已提交安装会话（[UpdateState.Installing]）不可取消，由用户在系统确认页处理。
      */
-    fun cancel() {
+    public fun cancel() {
         val inFlight = downloadJob?.isActive == true ||
             _state.value is UpdateState.Downloading ||
             _state.value is UpdateState.Verifying

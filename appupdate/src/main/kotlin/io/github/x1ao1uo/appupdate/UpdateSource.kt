@@ -9,19 +9,19 @@ import java.net.URL
 /**
  * 版本清单来源。默认实现是 [HttpUpdateSource]；换成自己的 CDN、或直接返回本地文件都行。
  */
-fun interface UpdateSource {
+public fun interface UpdateSource {
     /**
      * 返回 null 表示「拿不到」（断网、超时、非 200、响应过大、清单不合法），
      * [AppUpdate.check] 会把它呈现为 `Failed(InstallStatus.NETWORK_ERROR)`。
      * 想表达「已是最新」请返回一个版本号不高于本机的清单，而不是 null。
      */
-    suspend fun fetch(): UpdateManifest?
+    public suspend fun fetch(): UpdateManifest?
 }
 
 /**
  * 用 `java.net.HttpURLConnection` 拉 JSON —— 不引 OkHttp，库保持零 HTTP 依赖。
  */
-class HttpUpdateSource(
+public class HttpUpdateSource(
     private val url: String,
     private val timeoutMs: Int = 8_000,
 ) : UpdateSource {
@@ -84,7 +84,7 @@ class HttpUpdateSource(
         return output.toString(Charsets.UTF_8.name())
     }
 
-    companion object {
+    public companion object {
         private const val MAX_REDIRECTS = 3
         private const val MAX_BODY_BYTES = 64 * 1024
         private const val TIMEOUT_MULTIPLIER = 4L

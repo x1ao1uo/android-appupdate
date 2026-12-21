@@ -5,7 +5,7 @@ import android.content.pm.PackageInstaller
 /**
  * 失败原因的**穷举**。宿主可以直接 `when` 出人话，不需要解析字符串。
  */
-enum class InstallStatus {
+public enum class InstallStatus {
     /** 装完了。 */
     SUCCESS,
 
@@ -61,9 +61,9 @@ enum class InstallStatus {
     TIMEOUT,
     ;
 
-    companion object {
+    public companion object {
         /** [PackageInstaller.EXTRA_STATUS] 的整数 → 枚举。 */
-        fun fromPackageInstaller(status: Int): InstallStatus = when (status) {
+        public fun fromPackageInstaller(status: Int): InstallStatus = when (status) {
             PackageInstaller.STATUS_SUCCESS -> SUCCESS
             PackageInstaller.STATUS_PENDING_USER_ACTION -> PENDING_USER_ACTION
             PackageInstaller.STATUS_FAILURE_ABORTED -> ABORTED

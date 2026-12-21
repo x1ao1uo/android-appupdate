@@ -3,7 +3,7 @@ package io.github.x1ao1uo.appupdate
 /**
  * 库的全局配置。只需在 `Application.onCreate` 里调用一次 [AppUpdate.configure]。
  */
-data class AppUpdateConfig(
+public data class AppUpdateConfig(
     /** 版本清单地址，返回 [UpdateManifest] 的 JSON。 */
     val manifestUrl: String,
     /** 拉清单的读/连超时，毫秒。 */
