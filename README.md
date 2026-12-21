@@ -49,11 +49,11 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.github.x1ao1uo:android-appupdate:0.2.0")
+    implementation("com.github.x1ao1uo:android-appupdate:0.2.1")
 }
 ```
 
-坐标 `com.github.x1ao1uo:android-appupdate:0.2.0`（JitPack 会把 `<user>/<repo>` 折叠成 `com.github.<user>:<repo>`，模块名不进商品坐标）。`minSdk 24`。库清单已带 `INTERNET` 与 `REQUEST_INSTALL_PACKAGES`，无需重复声明。
+坐标 `com.github.x1ao1uo:android-appupdate:0.2.1`（JitPack 会把 `<user>/<repo>` 折叠成 `com.github.<user>:<repo>`，模块名不进商品坐标）。`minSdk 24`。库清单已带 `INTERNET` 与 `REQUEST_INSTALL_PACKAGES`，无需重复声明。
 
 ### 快速开始
 
@@ -264,11 +264,11 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.github.x1ao1uo:android-appupdate:0.2.0")
+    implementation("com.github.x1ao1uo:android-appupdate:0.2.1")
 }
 ```
 
-Coordinate `com.github.x1ao1uo:android-appupdate:0.2.0` (JitPack folds `<user>/<repo>` into `com.github.<user>:<repo>`; the module name is not part of the coordinate). `minSdk 24`. The library manifest already declares `INTERNET` and `REQUEST_INSTALL_PACKAGES` — no need to repeat them.
+Coordinate `com.github.x1ao1uo:android-appupdate:0.2.1` (JitPack folds `<user>/<repo>` into `com.github.<user>:<repo>`; the module name is not part of the coordinate). `minSdk 24`. The library manifest already declares `INTERNET` and `REQUEST_INSTALL_PACKAGES` — no need to repeat them.
 
 ### Quick start
 

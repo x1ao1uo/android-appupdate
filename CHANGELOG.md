@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-21
+## [0.2.1] - 2026-12-21
 
 ### Added
 
@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 依赖划分：`kotlinx-coroutines-core` 显式 `api`，`kotlinx-coroutines-android` 改 `implementation`
 - `InstallResultReceiver` 与两个 intent 常量改为 `internal`（JVM 类名不变，manifest 里的静态注册照常工作）
 - `UpdateJournal` 中必须同步落盘的写入加 `@SuppressLint("ApplySharedPref")` 并注明原因
+
+### Fixed
+
+- 补全冷缓存下才会解析到的 6 个 BOM/parent checksum（`bc-jdk18on-bom` / `guava-parent` / `junit-bom` / `kotlin-gradle-plugins-bom`）：0.2.0 首次 JitPack 构建被依赖校验拦下，改以 0.2.1 发布
 
 ## [0.1.2] - 2026-12-21
 
@@ -92,8 +96,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 回执：库清单静态注册 `InstallResultReceiver`（`exported=false`），`EXTRA_STATUS` 映射为 `InstallStatus` 枚举
 - 15 个纯 JVM 单测：清单解析、状态码映射、版本比较、SHA-256、进度换算
 
-[Unreleased]: https://github.com/x1ao1uo/android-appupdate/compare/0.2.0...HEAD
-[0.2.0]: https://github.com/x1ao1uo/android-appupdate/compare/0.1.2...0.2.0
+[Unreleased]: https://github.com/x1ao1uo/android-appupdate/compare/0.2.1...HEAD
+[0.2.1]: https://github.com/x1ao1uo/android-appupdate/compare/0.1.2...0.2.1
 [0.1.2]: https://github.com/x1ao1uo/android-appupdate/compare/0.1.1...0.1.2
 [0.1.1]: https://github.com/x1ao1uo/android-appupdate/compare/0.1.0...0.1.1
 [0.1.0]: https://github.com/x1ao1uo/android-appupdate/releases/tag/0.1.0
