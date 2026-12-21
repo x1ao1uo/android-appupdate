@@ -1,14 +1,15 @@
 package io.github.x1ao1uo.appupdate
 
-import android.content.Context
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
 import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * 用官方 [PackageInstaller] 会话安装：写流 → fsync → commit，结果经
@@ -35,13 +36,24 @@ internal class UpdateInstaller(
         val flags = signatureFlags()
         val archive: PackageInfo =
             pm.getPackageArchiveInfo(apk.absolutePath, flags) ?: return InstallStatus.INVALID
-        if (archive.packageName != context.packageName) return InstallStatus.PACKAGE_MISMATCH
+        if (InstallChecks.packageNameMismatch(archive.packageName.orEmpty(), context.packageName)) {
+            return InstallStatus.PACKAGE_MISMATCH
+        }
 
         val archiveCode = archive.longVersionCodeCompat() ?: return InstallStatus.FAILURE
         val installedCode = currentVersionCode(pm, context.packageName) ?: return InstallStatus.FAILURE
-        if (archiveCode <= installedCode) return InstallStatus.DOWNGRADE
+        if (InstallChecks.isDowngrade(archiveCode, installedCode)) return InstallStatus.DOWNGRADE
 
-        if (!signaturesMatch(pm, archive, flags)) return InstallStatus.SIGNATURE_MISMATCH
+        val installed = runCatching { pm.getPackageInfo(context.packageName, flags) }.getOrNull()
+            ?: return InstallStatus.SIGNATURE_MISMATCH
+        if (!InstallChecks.signaturesMatch(
+                archiveSigners = archive.apkSigners(),
+                installedSigners = installed.apkSigners(),
+                archiveHistory = archive.signingHistory(),
+            )
+        ) {
+            return InstallStatus.SIGNATURE_MISMATCH
+        }
 
         val installer = pm.packageInstaller
         var sessionId = -1
@@ -50,9 +62,14 @@ internal class UpdateInstaller(
                 PackageInstaller.SessionParams.MODE_FULL_INSTALL,
             ).apply {
                 setAppPackageName(context.packageName)
-                setInstallReason(PackageManager.INSTALL_REASON_USER)
-                // 普通签名应用唯一合法选项：NOT_REQUIRED 需要系统签名或 Device Owner
-                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+                // setInstallReason 是 API 26，setRequireUserAction 是 API 31；minSdk 24 必须守卫
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    setInstallReason(PackageManager.INSTALL_REASON_USER)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    // 普通签名应用唯一合法选项：NOT_REQUIRED 需要系统签名或 Device Owner
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+                }
                 setSize(apk.length())
             }
             sessionId = installer.createSession(params)
@@ -70,29 +87,15 @@ internal class UpdateInstaller(
             }
             null
         } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             if (sessionId != -1) {
                 runCatching { installer.abandonSession(sessionId) }
             }
             journal.clear()
+            Log.w(TAG, "install session failed", t)
             InstallStatus.FAILURE
         }
     }
-
-    private fun signaturesMatch(pm: PackageManager, archive: PackageInfo, flags: Int): Boolean {
-        val installed = runCatching { pm.getPackageInfo(context.packageName, flags) }.getOrNull()
-            ?: return false
-        val incoming = archive.signaturesCompat() ?: return false
-        val existing = installed.signaturesCompat() ?: return false
-        return MessageDigest.isEqual(incoming, existing)
-    }
-
-    private fun signatureFlags(): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            PackageManager.GET_SIGNING_CERTIFICATES
-        } else {
-            @Suppress("DEPRECATION")
-            PackageManager.GET_SIGNATURES
-        }
 
     private fun resultPendingIntent(sessionId: Int): PendingIntent {
         val intent = Intent(context, InstallResultReceiver::class.java)
@@ -104,5 +107,9 @@ internal class UpdateInstaller(
             flags = flags or PendingIntent.FLAG_MUTABLE
         }
         return PendingIntent.getBroadcast(context, sessionId, intent, flags)
+    }
+
+    private companion object {
+        const val TAG = "UpdateInstaller"
     }
 }
