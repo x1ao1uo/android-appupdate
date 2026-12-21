@@ -4,10 +4,12 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import java.io.File
 
@@ -45,8 +47,8 @@ internal class UpdateDownloader(private val context: Context) {
     }
 
     /**
-     * 轮询进度直到下载结束（成功/失败/暂停）。失败时最后一个元素 status 为
-     * [DownloadManager.STATUS_FAILED]。
+     * 轮询进度直到下载结束（成功或失败）。PAUSED（等网络/存储恢复）不算结束，继续等。
+     * 失败时最后一个元素 status 为 [DownloadManager.STATUS_FAILED]。
      */
     fun progress(id: Long): Flow<Progress> = flow {
         while (currentCoroutineContext().isActive) {
@@ -56,12 +58,18 @@ internal class UpdateDownloader(private val context: Context) {
                 break
             }
             emit(Progress(snapshot.downloadedBytes, snapshot.totalBytes, snapshot.status))
-            val finished = snapshot.status != DownloadManager.STATUS_PENDING &&
-                snapshot.status != DownloadManager.STATUS_RUNNING
-            if (finished) break
+            if (isFinished(snapshot.status)) break
             delay(POLL_INTERVAL_MS)
         }
+    }.flowOn(Dispatchers.IO)
+
+    /** 从系统下载列表移除该条目（取消或清理时用）。 */
+    fun remove(id: Long) {
+        manager.remove(id)
     }
+
+    /** 当前状态；查不到返回 -1。 */
+    fun status(id: Long): Int = query(id)?.status ?: -1
 
     /** 下载成功时返回落地文件；否则 null。 */
     fun completedFile(id: Long): File? {
@@ -105,8 +113,12 @@ internal class UpdateDownloader(private val context: Context) {
         val reason: Int,
     )
 
-    private companion object {
-        const val APK_MIME_TYPE = "application/vnd.android.package-archive"
-        const val POLL_INTERVAL_MS = 300L
+    companion object {
+        private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+        private const val POLL_INTERVAL_MS = 500L
+
+        /** 只有成功与失败是终态；PENDING/RUNNING/PAUSED 都还在路上。 */
+        internal fun isFinished(status: Int): Boolean =
+            status == DownloadManager.STATUS_SUCCESSFUL || status == DownloadManager.STATUS_FAILED
     }
 }
