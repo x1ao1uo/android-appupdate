@@ -167,6 +167,19 @@ class AppUpdateRecoveryTest {
     }
 
     @Test
+    fun pendingUserActionKeptWhenForegroundServiceOnly() = runTest(dispatcher) {
+        setProcessImportance(ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE)
+        UpdateJournal(context).beginInstall(2L, 7)
+
+        AppUpdate.onInstallResult(context, pendingUserActionReceipt(7))
+        advanceUntilIdle()
+
+        assertEquals(UpdateState.Installing, AppUpdate.state.value)
+        assertNotNull(AppUpdate.consumePendingUserAction())
+        assertNull(Shadows.shadowOf(context as Application).nextStartedActivity)
+    }
+
+    @Test
     fun pendingUserActionLaunchedWhenForeground() = runTest(dispatcher) {
         setProcessImportance(ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND)
         UpdateJournal(context).beginInstall(2L, 7)

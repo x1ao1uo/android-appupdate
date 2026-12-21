@@ -157,6 +157,28 @@ class AppUpdateTest {
     }
 
     @Test
+    fun installTwiceCreatesOneSession() = runTest(dispatcher) {
+        downloader.progressFlow = flowOf(UpdateDownloader.Progress(3, 3, DownloadManager.STATUS_SUCCESSFUL))
+        downloader.file = tempApk()
+        AppUpdate.configure(AppUpdateConfig(manifestUrl = manifestUrl, autoInstall = false))
+        AppUpdate.source { manifest }
+        AppUpdate.check(context)
+        AppUpdate.download(context)
+        advanceUntilIdle()
+
+        AppUpdate.install(context)
+        AppUpdate.install(context)
+        advanceUntilIdle()
+
+        assertEquals(1, installer.calls)
+
+        // 已进入 Installing 后再点一次也不开新会话
+        AppUpdate.install(context)
+        advanceUntilIdle()
+        assertEquals(1, installer.calls)
+    }
+
+    @Test
     fun resetCancelsDownload() = runTest(dispatcher) {
         downloader.progressFlow = flow {
             emit(UpdateDownloader.Progress(0, 0, DownloadManager.STATUS_RUNNING))

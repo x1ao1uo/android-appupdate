@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 库的唯一入口。宿主只需：`configure(...)` → 订阅 [state] → `check(context)`。
@@ -62,6 +63,8 @@ object AppUpdate {
     @Volatile private var pendingInstall: PendingInstall? = null
     @Volatile private var pendingUserAction: Intent? = null
     @Volatile private var journalRef: UpdateJournal? = null
+
+    private val installInFlight = AtomicBoolean(false)
 
     private val checkLock = Any()
 
@@ -231,7 +234,7 @@ object AppUpdate {
             activeDownloadId = NO_DOWNLOAD
             pendingInstall = PendingInstall(apk, manifest, id)
             if (cfg.autoInstall) {
-                installNow(app, apk, manifest, cfg)
+                runInstall(app, apk, manifest, cfg)
             } else {
                 _state.value = UpdateState.Available(manifest, forced)
             }
@@ -257,14 +260,21 @@ object AppUpdate {
     fun install(context: Context) {
         val app = rememberContext(context)
         val cfg = config ?: return
+        if (_state.value is UpdateState.Installing) return
         val pending = pendingInstall ?: return
-        scope.launch {
-            try {
-                installNow(app, pending.apk, pending.manifest, cfg)
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                _state.value = UpdateState.Failed(InstallStatus.FAILURE, t.message)
-            }
+        scope.launch { runInstall(app, pending.apk, pending.manifest, cfg) }
+    }
+
+    /** 安装防重入：同一时刻只允许一个安装流程在跑（双击、autoInstall 与手动调用叠加都算）。 */
+    private suspend fun runInstall(app: Context, apk: File, manifest: UpdateManifest, cfg: AppUpdateConfig) {
+        if (!installInFlight.compareAndSet(false, true)) return
+        try {
+            installNow(app, apk, manifest, cfg)
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            _state.value = UpdateState.Failed(InstallStatus.FAILURE, t.message)
+        } finally {
+            installInFlight.set(false)
         }
     }
 
@@ -454,14 +464,7 @@ object AppUpdate {
                 } else {
                     pendingInstall = PendingInstall(apk, manifest, id)
                     if (cfg.autoInstall) {
-                        downloadJob = scope.launch {
-                            try {
-                                installNow(app, apk, manifest, cfg)
-                            } catch (t: Throwable) {
-                                if (t is CancellationException) throw t
-                                _state.value = UpdateState.Failed(InstallStatus.FAILURE, t.message)
-                            }
-                        }
+                        downloadJob = scope.launch { runInstall(app, apk, manifest, cfg) }
                     } else {
                         val installed = currentVersionCode(app.packageManager, app.packageName) ?: 0L
                         _state.value = UpdateState.Available(manifest, manifest.forcesUpdate(installed))
@@ -556,10 +559,12 @@ object AppUpdate {
         else -> false
     }
 
-    /** 本进程此刻是否在前台或可见（后台启动 Activity 会被 BAL 拦下）。取不到时按前台处理。 */
+    /** 本进程此刻是否有可见界面（后台启动 Activity 会被 BAL 拦下）。取不到信息时按前台处理。 */
     internal fun isForeground(context: Context): Boolean {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return true
         val info = am.runningAppProcesses?.firstOrNull { it.pid == Process.myPid() } ?: return true
+        // 纯前台服务进程（125）数值虽 ≤ VISIBLE，但没有可见窗口，startActivity 会被 BAL 静默拦下
+        if (info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE) return false
         return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
     }
 
