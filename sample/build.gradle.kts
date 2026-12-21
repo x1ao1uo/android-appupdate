@@ -29,8 +29,11 @@ android {
 }
 
 kotlin {
+    // Robolectric 跑 SDK 37 需要 Java 21；-Xjdk-release=17 保证不调用 17 以上 JDK API
+    jvmToolchain(21)
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
+        freeCompilerArgs.add("-Xjdk-release=17")
     }
 }
 
