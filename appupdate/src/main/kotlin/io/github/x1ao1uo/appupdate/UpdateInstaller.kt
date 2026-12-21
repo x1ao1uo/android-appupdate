@@ -11,6 +11,11 @@ import android.util.Log
 import kotlinx.coroutines.CancellationException
 import java.io.File
 
+/** 安装能力的窄接口：AppUpdate 依赖它，测试可注入 fake。 */
+internal interface InstallGateway {
+    fun install(apk: File, manifest: UpdateManifest): InstallStatus?
+}
+
 /**
  * 用官方 [PackageInstaller] 会话安装：写流 → fsync → commit，结果经
  * [InstallResultReceiver] 回传。这是本库与「一次 `ACTION_VIEW`」方案的唯一实质差别。
@@ -19,10 +24,16 @@ internal class UpdateInstaller(
     private val context: Context,
     private val config: AppUpdateConfig,
     private val journal: UpdateJournal,
-) {
+) : InstallGateway {
 
     /** 返回 null 表示会话已提交（结果异步来）；非 null 表示提交前的拦截原因。 */
-    fun install(apk: File, manifest: UpdateManifest): InstallStatus? {
+    override fun install(apk: File, manifest: UpdateManifest): InstallStatus? {
+        // 没开「安装未知应用」时平台会在建会话后拒绝（API 26+）
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()
+        ) {
+            return InstallStatus.PERMISSION_REQUIRED
+        }
         if (!apk.exists() || apk.length() <= 0L) return InstallStatus.DOWNLOAD_ERROR
 
         if (config.verifySha256 && !manifest.sha256.isNullOrBlank()) {

@@ -1,6 +1,7 @@
 package io.github.x1ao1uo.appupdate
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
@@ -56,4 +57,7 @@ internal object ManifestJson {
         }
         return manifest
     }
+
+    /** 序列化为 JSON（写进记账本、进程恢复时反序列化回来）。 */
+    fun encode(manifest: UpdateManifest): String = json.encodeToString(manifest)
 }

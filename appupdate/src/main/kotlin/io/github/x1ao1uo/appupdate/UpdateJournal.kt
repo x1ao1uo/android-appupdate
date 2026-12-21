@@ -53,6 +53,14 @@ internal class UpdateJournal(context: Context) {
             .commit()
     }
 
+    /** 只清下载字段（取消下载 / 下载失败时用），不动在途安装与已装待确认标记。 */
+    fun clearDownload() {
+        prefs.edit()
+            .remove(KEY_DOWNLOAD)
+            .remove(KEY_MANIFEST)
+            .apply()
+    }
+
     /** 记录「已装待确认」：清掉在途记录，只留这一个标记等宿主消费。 */
     fun markInstalled(versionCode: Long) {
         prefs.edit()

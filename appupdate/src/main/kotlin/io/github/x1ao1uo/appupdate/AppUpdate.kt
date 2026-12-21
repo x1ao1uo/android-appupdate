@@ -1,19 +1,24 @@
 package io.github.x1ao1uo.appupdate
 
+import android.app.ActivityManager
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
+import android.os.Process
 import android.provider.Settings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -21,40 +26,71 @@ import java.io.File
 /**
  * 库的唯一入口。宿主只需：`configure(...)` → 订阅 [state] → `check(context)`。
  * 之后下载、校验、安装、结果回传都由库推进。
+ *
+ * 约定：
+ * - 只支持单进程，请在主进程调用。
+ * - 除 [check] 外，公开方法在主线程调用；[state] 可在任意线程收集。
+ * - [source] 与 [configure] 的调用顺序无关。
  */
 object AppUpdate {
 
-    private var config: AppUpdateConfig? = null
-    private var customSource: UpdateSource? = null
+    @Volatile private var config: AppUpdateConfig? = null
+    @Volatile private var customSource: UpdateSource? = null
+    @Volatile private var appContext: Context? = null
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
 
     /** 唯一状态出口。Compose、View、Service 都能用。 */
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // lazy：首次真正启动协程时才碰 Dispatchers.Main，纯 JVM 单测可以只测判定函数
+    private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
 
-    private var pendingApk: File? = null
-    private var pendingUserAction: Intent? = null
-    private var journalRef: UpdateJournal? = null
+    /** 阻塞 IO 的调度器；测试里替换成测试调度器。 */
+    internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
-    /** 初始化。重复调用会重置状态。 */
+    /** 下载器工厂；测试里注入 fake。 */
+    internal var downloadGateway: (Context) -> DownloadGateway = { UpdateDownloader(it) }
+
+    /** 安装器工厂；测试里注入 fake。 */
+    internal var installGateway: (Context, AppUpdateConfig, UpdateJournal) -> InstallGateway =
+        { c, cfg, j -> UpdateInstaller(c, cfg, j) }
+
+    @Volatile private var downloadJob: Job? = null
+    @Volatile private var activeDownloadId: Long = NO_DOWNLOAD
+    @Volatile private var pendingInstall: PendingInstall? = null
+    @Volatile private var pendingUserAction: Intent? = null
+    @Volatile private var journalRef: UpdateJournal? = null
+
+    private val checkLock = Any()
+
+    @Volatile private var inFlightCheck: CompletableDeferred<UpdateManifest?>? = null
+
+    private data class PendingInstall(
+        val apk: File,
+        val manifest: UpdateManifest,
+        val downloadId: Long,
+    )
+
+    private const val NO_DOWNLOAD = -1L
+
+    /** 初始化。重复调用会重置状态；不会清掉 [source] 设置的自定义来源。 */
     fun configure(config: AppUpdateConfig) {
         this.config = config
-        this.customSource = null
         reset()
     }
 
     /**
-     * 初始化并**立刻对账**。上一次装到一半就被系统杀掉（换包必然杀）时，
+     * 初始化并立刻对账。上一次装到一半就被系统杀掉（换包必然杀）时，
      * 只有这里能认出「其实已经装上了」，不会等用户下次看到一条假的失败提示。
+     * 用单参 [configure] 时，对账会在首次 [check] 时进行。
      */
     fun configure(context: Context, config: AppUpdateConfig) {
         configure(config)
-        reconcile(context.applicationContext)
+        reconcile(rememberContext(context))
     }
 
-    /** 换掉默认的 HTTP 清单来源（自建 CDN、灰度、测试夹具都从这里接）。 */
+    /** 换掉默认的 HTTP 清单来源（自建 CDN、灰度、测试夹具都从这里接）。与 [configure] 调用顺序无关。 */
     fun source(source: UpdateSource) {
         customSource = source
     }
@@ -62,22 +98,55 @@ object AppUpdate {
     /**
      * 拉清单并比较版本。
      *
-     * @return 有新版本时返回清单并置为 [UpdateState.Available]；已是最新返回 null；
-     *         失败置为 [UpdateState.Failed] 并返回 null。
+     * - 有新版本时返回清单并置为 [UpdateState.Available]；已是最新返回 null 并置为 [UpdateState.Idle]。
+     * - 拉清单失败（断网、超时、非 200、响应过大、清单不合法）置为 [UpdateState.Failed] 并返回 null。
+     * - 并发调用会合并成一次请求；下载/安装进行中或状态为 [UpdateState.Installed] 时直接返回 null，不发起检查。
+     * - 上一次安装已完成时先对账，认出已装并置为 [UpdateState.Installed] 后返回 null。
      */
     suspend fun check(context: Context): UpdateManifest? {
-        val app = context.applicationContext
+        val app = rememberContext(context)
         val cfg = config
         if (cfg == null) {
             _state.value = UpdateState.Failed(InstallStatus.NOT_CONFIGURED)
             return null
         }
+        inFlightCheck?.let { return it.await() }
+        val deferred = CompletableDeferred<UpdateManifest?>()
+        val owner = synchronized(checkLock) {
+            val existing = inFlightCheck
+            if (existing != null) {
+                existing
+            } else {
+                inFlightCheck = deferred
+                deferred
+            }
+        }
+        if (owner !== deferred) return owner.await()
+        try {
+            val result = doCheck(app, cfg)
+            deferred.complete(result)
+            return result
+        } catch (t: Throwable) {
+            deferred.complete(null)
+            throw t
+        } finally {
+            synchronized(checkLock) {
+                if (inFlightCheck === deferred) inFlightCheck = null
+            }
+        }
+    }
+
+    private suspend fun doCheck(app: Context, cfg: AppUpdateConfig): UpdateManifest? {
         // 先对账：上一轮已经装好了，就别再当成「没更新」，更别把失败回执当成事实。
         if (reconcile(app)) return null
         // 本进程刚认出「升级完成」时不要再往下查：查完会收敛回 Idle，把完成提示顶掉。
         if (_state.value is UpdateState.Installed) return null
+        if (shouldSkipCheck(_state.value, downloadJob?.isActive == true)) return null
         _state.value = UpdateState.Checking
         val fetched = (customSource ?: HttpUpdateSource(cfg.manifestUrl, cfg.timeoutMs)).fetch()
+        // 拉清单期间可能已经装完了，别再把它覆盖掉
+        if (reconcile(app)) return null
+        if (_state.value is UpdateState.Installed) return null
         if (fetched == null) {
             _state.value = UpdateState.Failed(InstallStatus.NETWORK_ERROR)
             return null
@@ -92,59 +161,126 @@ object AppUpdate {
         }
     }
 
-    /** 下载当前 [UpdateState.Available] 的包；结束后按配置自动进入安装。 */
+    /**
+     * 下载当前 [UpdateState.Available] 的包；结束后按配置自动进入安装。
+     *
+     * - 需先用 [check] 得到 [UpdateState.Available]，否则调用被忽略。
+     * - 重复调用会取消上一轮（含系统下载条目）并重新开始；[reset] / [configure] 也会取消在途下载。
+     * - `autoInstall = false` 时，下载完成后状态回到 [UpdateState.Available]，由宿主调用 [install]。
+     */
     fun download(context: Context) {
-        val app = context.applicationContext
+        val app = rememberContext(context)
         val cfg = config
         if (cfg == null) {
             _state.value = UpdateState.Failed(InstallStatus.NOT_CONFIGURED)
             return
         }
-        val manifest = (_state.value as? UpdateState.Available)?.manifest ?: return
+        val available = _state.value as? UpdateState.Available ?: return
+        val manifest = available.manifest
+        cancelDownload()
+        downloadJob = scope.launch { runDownload(app, manifest, available.forced, cfg) }
+    }
+
+    private suspend fun runDownload(
+        app: Context,
+        manifest: UpdateManifest,
+        forced: Boolean,
+        cfg: AppUpdateConfig,
+    ) {
+        try {
+            val downloader = downloadGateway(app)
+            val id = withContext(ioDispatcher) {
+                val newId = downloader.enqueue(manifest)
+                activeDownloadId = newId
+                journal(app).beginDownload(newId, ManifestJson.encode(manifest))
+                newId
+            }
+            var lastStatus = DownloadManager.STATUS_PENDING
+            downloader.progress(id).collect { progress ->
+                lastStatus = progress.status
+                _state.value = UpdateState.Downloading(progress.downloadedBytes, progress.totalBytes)
+            }
+            if (lastStatus != DownloadManager.STATUS_SUCCESSFUL) {
+                val reason = withContext(ioDispatcher) { downloader.failureReason(id) }
+                discardDownload(app, downloader, id)
+                _state.value = UpdateState.Failed(
+                    InstallStatus.DOWNLOAD_ERROR,
+                    "status=$lastStatus reason=$reason",
+                )
+                return
+            }
+            _state.value = UpdateState.Verifying
+            val apk = withContext(ioDispatcher) { downloader.completedFile(id) }
+            if (apk == null) {
+                discardDownload(app, downloader, id)
+                _state.value = UpdateState.Failed(
+                    InstallStatus.DOWNLOAD_ERROR,
+                    "no local file, status=$lastStatus",
+                )
+                return
+            }
+            activeDownloadId = NO_DOWNLOAD
+            pendingInstall = PendingInstall(apk, manifest, id)
+            if (cfg.autoInstall) {
+                installNow(app, apk, manifest, cfg)
+            } else {
+                _state.value = UpdateState.Available(manifest, forced)
+            }
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            _state.value = UpdateState.Failed(InstallStatus.FAILURE, t.message)
+        }
+    }
+
+    /** 下载失败：移除系统下载条目并清掉下载记录（保留已装待确认标记）。 */
+    private suspend fun discardDownload(app: Context, downloader: DownloadGateway, id: Long) {
+        withContext(ioDispatcher) {
+            runCatching { downloader.remove(id) }
+            journal(app).clearDownload()
+        }
+        activeDownloadId = NO_DOWNLOAD
+    }
+
+    /**
+     * 安装 [download] 下载好的包（`autoInstall = false` 时由宿主触发，或失败后重试）。
+     * 在 IO 线程执行，不阻塞调用线程。
+     */
+    fun install(context: Context) {
+        val app = rememberContext(context)
+        val cfg = config ?: return
+        val pending = pendingInstall ?: return
         scope.launch {
             try {
-                val downloader = UpdateDownloader(app)
-                val id = withContext(Dispatchers.IO) { downloader.enqueue(manifest) }
-                var lastStatus = DownloadManager.STATUS_PENDING
-                downloader.progress(id).collect { progress ->
-                    lastStatus = progress.status
-                    _state.value = UpdateState.Downloading(
-                        downloadedBytes = progress.downloadedBytes,
-                        totalBytes = progress.totalBytes,
-                    )
-                }
-                if (lastStatus != DownloadManager.STATUS_SUCCESSFUL) {
-                    val reason = withContext(Dispatchers.IO) { downloader.failureReason(id) }
-                    _state.value = UpdateState.Failed(
-                        InstallStatus.DOWNLOAD_ERROR,
-                        "status=$lastStatus reason=$reason",
-                    )
-                    return@launch
-                }
-                _state.value = UpdateState.Verifying
-                val apk = withContext(Dispatchers.IO) { downloader.completedFile(id) }
-                if (apk == null) {
-                    _state.value = UpdateState.Failed(
-                        InstallStatus.DOWNLOAD_ERROR,
-                        "no local file, status=$lastStatus",
-                    )
-                    return@launch
-                }
-                pendingApk = apk
-                if (cfg.autoInstall) installNow(app, apk, manifest, cfg)
+                installNow(app, pending.apk, pending.manifest, cfg)
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 _state.value = UpdateState.Failed(InstallStatus.FAILURE, t.message)
             }
         }
     }
 
-    /** 手动重试安装（[UpdateState.Failed] 后重来，或 `autoInstall = false` 时自己触发）。 */
-    fun install(context: Context) {
-        val app = context.applicationContext
-        val cfg = config ?: return
-        val apk = pendingApk ?: return
-        val manifest = (_state.value as? UpdateState.Available)?.manifest ?: return
-        installNow(app, apk, manifest, cfg)
+    private suspend fun installNow(app: Context, apk: File, manifest: UpdateManifest, cfg: AppUpdateConfig) {
+        val blocked = withContext(ioDispatcher) {
+            installGateway(app, cfg, journal(app)).install(apk, manifest)
+        }
+        if (blocked == null) {
+            _state.value = UpdateState.Installing
+        } else {
+            cleanupApkIfNeeded(app, blocked)
+            _state.value = UpdateState.Failed(blocked)
+        }
+    }
+
+    /** 终态失败时清理 APK 与下载记录；可重试的失败（用户取消、权限未开等）保留 APK 以便重试。 */
+    private suspend fun cleanupApkIfNeeded(app: Context, status: InstallStatus) {
+        if (!shouldCleanupApk(status)) return
+        val pending = pendingInstall ?: return
+        pendingInstall = null
+        withContext(ioDispatcher) {
+            runCatching { downloadGateway(app).remove(pending.downloadId) }
+            runCatching { pending.apk.delete() }
+            journal(app).clearDownload()
+        }
     }
 
     /** 引导用户去开“安装未知应用”。 */
@@ -171,15 +307,16 @@ object AppUpdate {
         return intent
     }
 
-    /** 回到 [UpdateState.Idle]，清掉临时文件引用。 */
+    /** 回到 [UpdateState.Idle]，取消在途下载并清掉临时文件引用。 */
     fun reset() {
-        pendingApk = null
+        cancelDownload()
+        pendingInstall = null
         pendingUserAction = null
         _state.value = UpdateState.Idle
     }
 
     internal fun onInstallResult(context: Context, intent: Intent) {
-        val app = context.applicationContext
+        val app = rememberContext(context)
         val book = journal(app)
         val sessionId = intent.getIntExtra(InstallResultReceiver.EXTRA_SESSION_ID, 0)
         val status = InstallStatus.fromPackageInstaller(
@@ -211,7 +348,7 @@ object AppUpdate {
             InstallStatus.SUCCESS -> {
                 val installed = currentVersionCode(app.packageManager, app.packageName) ?: 0L
                 book.clear()
-                pendingApk = null
+                pendingInstall = null
                 _state.value = UpdateState.Installed(installed)
             }
 
@@ -238,33 +375,70 @@ object AppUpdate {
         val installed = currentVersionCode(app.packageManager, app.packageName) ?: 0L
         if (!InstallReconciliation.isInstalled(target, installed)) return false
         book.clear()
-        pendingApk = null
+        pendingInstall = null
         _state.value = UpdateState.Installed(installed)
         return true
     }
 
-    private fun journal(context: Context): UpdateJournal =
-        journalRef ?: UpdateJournal(context).also { journalRef = it }
-
-    private fun installNow(
-        app: Context,
-        apk: File,
-        manifest: UpdateManifest,
-        cfg: AppUpdateConfig,
-    ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !app.packageManager.canRequestPackageInstalls()
-        ) {
-            _state.value = UpdateState.Failed(InstallStatus.PERMISSION_REQUIRED)
-            return
+    /** 是否应当跳过 check（下载/安装进行中时）。 */
+    internal fun shouldSkipCheck(state: UpdateState, downloadActive: Boolean): Boolean =
+        downloadActive || when (state) {
+            is UpdateState.Downloading, UpdateState.Verifying, UpdateState.Installing -> true
+            else -> false
         }
-        val blocked = UpdateInstaller(app, cfg, journal(app)).install(apk, manifest)
-        _state.value = if (blocked == null) {
-            UpdateState.Installing
-        } else {
-            UpdateState.Failed(blocked)
+
+    /** 该结果下能否安全删除已下载的 APK。 */
+    internal fun shouldCleanupApk(status: InstallStatus): Boolean = when (status) {
+        InstallStatus.SUCCESS,
+        InstallStatus.DOWNLOAD_ERROR,
+        InstallStatus.CHECKSUM_MISMATCH,
+        InstallStatus.SIGNATURE_MISMATCH,
+        InstallStatus.PACKAGE_MISMATCH,
+        InstallStatus.DOWNGRADE,
+        InstallStatus.INVALID,
+        -> true
+        else -> false
+    }
+
+    /** 本进程此刻是否在前台或可见（后台启动 Activity 会被 BAL 拦下）。取不到时按前台处理。 */
+    internal fun isForeground(context: Context): Boolean {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return true
+        val info = am.runningAppProcesses?.firstOrNull { it.pid == Process.myPid() } ?: return true
+        return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+    }
+
+    /** 仅测试用：把单例恢复到未配置状态。 */
+    internal fun resetForTest() {
+        cancelDownload()
+        config = null
+        customSource = null
+        pendingInstall = null
+        pendingUserAction = null
+        journalRef = null
+        appContext = null
+        inFlightCheck = null
+        _state.value = UpdateState.Idle
+    }
+
+    private fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        val id = activeDownloadId
+        activeDownloadId = NO_DOWNLOAD
+        if (id != NO_DOWNLOAD) {
+            appContext?.let { app -> runCatching { downloadGateway(app).remove(id) } }
+            journalRef?.clearDownload()
         }
     }
+
+    private fun rememberContext(context: Context): Context {
+        val app = context.applicationContext
+        appContext = app
+        return app
+    }
+
+    private fun journal(context: Context): UpdateJournal =
+        journalRef ?: UpdateJournal(context).also { journalRef = it }
 }
 
 private fun Intent.readIntent(key: String): Intent? =
