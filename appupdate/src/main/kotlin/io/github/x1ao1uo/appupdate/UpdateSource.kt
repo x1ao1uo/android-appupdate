@@ -102,8 +102,3 @@ class HttpUpdateSource(
         }
     }
 }
-
-/** 测试与调试用：直接给一个固定清单。 */
-internal class FixedUpdateSource(private val manifest: UpdateManifest?) : UpdateSource {
-    override suspend fun fetch(): UpdateManifest? = manifest
-}

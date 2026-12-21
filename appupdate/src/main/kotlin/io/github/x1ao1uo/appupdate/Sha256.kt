@@ -6,11 +6,6 @@ import java.security.MessageDigest
 
 internal object Sha256 {
 
-    fun ofBytes(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return digest.joinToString("") { "%02x".format(it) }
-    }
-
     fun ofFile(file: File): String? = runCatching {
         val digest = MessageDigest.getInstance("SHA-256")
         FileInputStream(file).use { input ->
