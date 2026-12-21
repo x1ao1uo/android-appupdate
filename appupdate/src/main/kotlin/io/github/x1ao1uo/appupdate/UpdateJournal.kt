@@ -61,6 +61,14 @@ internal class UpdateJournal(context: Context) {
             .apply()
     }
 
+    /** 只清在途安装字段（回执已处理时用），不动已装待确认标记。 */
+    fun clearInstall() {
+        prefs.edit()
+            .remove(KEY_TARGET)
+            .remove(KEY_SESSION)
+            .commit()
+    }
+
     /** 记录「已装待确认」：清掉在途记录，只留这一个标记等宿主消费。 */
     fun markInstalled(versionCode: Long) {
         prefs.edit()
