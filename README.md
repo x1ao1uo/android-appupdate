@@ -39,11 +39,11 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.github.x1ao1uo.android-appupdate:appupdate:0.1.0")
+    implementation("com.github.x1ao1uo:android-appupdate:0.1.0")
 }
 ```
 
-`minSdk 24`。库清单已带 `INTERNET` 与 `REQUEST_INSTALL_PACKAGES`，无需重复声明。
+坐标 `com.github.x1ao1uo:android-appupdate:0.1.0`（JitPack 会把 `<user>/<repo>` 折叠成 `com.github.<user>:<repo>`，模块名不进商品坐标）。`minSdk 24`。库清单已带 `INTERNET` 与 `REQUEST_INSTALL_PACKAGES`，无需重复声明。
 
 ### 快速开始
 
