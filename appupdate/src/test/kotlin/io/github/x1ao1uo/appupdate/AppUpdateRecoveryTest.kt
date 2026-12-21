@@ -243,9 +243,11 @@ class AppUpdateRecoveryTest {
         var file: File? = null
         var statusValue = -1
         var failureReasonValue = 0
+        var lastConfig: AppUpdateConfig? = null
 
-        override fun enqueue(manifest: UpdateManifest): Long {
+        override fun enqueue(manifest: UpdateManifest, config: AppUpdateConfig): Long {
             enqueueCount++
+            lastConfig = config
             val id = 1000L + enqueuedIds.size
             enqueuedIds += id
             return id

@@ -30,7 +30,7 @@ class UpdateDownloaderTest {
         val downloader = UpdateDownloader(context)
         val manifest = UpdateManifest(versionCode = 2, apkUrl = "https://example.com/app.apk")
 
-        val id = downloader.enqueue(manifest)
+        val id = downloader.enqueue(manifest, AppUpdateConfig(manifestUrl = "https://example.com/latest.json"))
 
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val shadow = Shadows.shadowOf(dm)

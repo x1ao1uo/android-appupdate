@@ -96,9 +96,13 @@ object AppUpdate {
     }
 
     /** 换掉默认的 HTTP 清单来源（自建 CDN、灰度、测试夹具都从这里接）。与 [configure] 调用顺序无关。 */
-    fun source(source: UpdateSource) {
+    fun setSource(source: UpdateSource) {
         customSource = source
     }
+
+    /** 旧名字，等价于 [setSource]。 */
+    @Deprecated("Use setSource()", ReplaceWith("setSource(source)"))
+    fun source(source: UpdateSource) = setSource(source)
 
     /**
      * 拉清单并比较版本。
@@ -201,7 +205,7 @@ object AppUpdate {
                 existingId
             } else {
                 withContext(ioDispatcher) {
-                    val newId = downloader.enqueue(manifest)
+                    val newId = downloader.enqueue(manifest, cfg)
                     activeDownloadId = newId
                     journal(app).beginDownload(newId, ManifestJson.encode(manifest))
                     newId
@@ -331,6 +335,21 @@ object AppUpdate {
         cancelDownload()
         pendingInstall = null
         pendingUserAction = null
+        _state.value = UpdateState.Idle
+    }
+
+    /**
+     * 取消在途下载：取消协程、移除系统下载条目、清掉下载记录。
+     * 状态为 [UpdateState.Downloading] / [UpdateState.Verifying] 时回到 [UpdateState.Idle]；
+     * 已提交安装会话（[UpdateState.Installing]）不可取消，由用户在系统确认页处理。
+     */
+    fun cancel() {
+        val inFlight = downloadJob?.isActive == true ||
+            _state.value is UpdateState.Downloading ||
+            _state.value is UpdateState.Verifying
+        if (!inFlight) return
+        cancelDownload()
+        pendingInstall = null
         _state.value = UpdateState.Idle
     }
 

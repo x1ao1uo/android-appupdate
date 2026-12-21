@@ -56,6 +56,9 @@ enum class InstallStatus {
 
     /** 用户没开“安装未知应用”。 */
     PERMISSION_REQUIRED,
+
+    /** 安装会话超时（API 34+ 的 `STATUS_FAILURE_TIMEOUT`），提示用户重试即可。 */
+    TIMEOUT,
     ;
 
     companion object {
@@ -69,6 +72,8 @@ enum class InstallStatus {
             PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> INCOMPATIBLE
             PackageInstaller.STATUS_FAILURE_INVALID -> INVALID
             PackageInstaller.STATUS_FAILURE_STORAGE -> STORAGE
+            // STATUS_FAILURE_TIMEOUT 是 API 34 常量，编译期内联，运行时安全
+            PackageInstaller.STATUS_FAILURE_TIMEOUT -> TIMEOUT
             else -> FAILURE
         }
     }

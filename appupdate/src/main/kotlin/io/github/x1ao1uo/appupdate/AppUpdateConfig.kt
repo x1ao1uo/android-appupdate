@@ -12,6 +12,10 @@ data class AppUpdateConfig(
     val verifySha256: Boolean = true,
     /** 下载完成是否自动进入安装（false 则等宿主自己调 [AppUpdate.install]）。 */
     val autoInstall: Boolean = true,
+    /** 是否允许走移动网络下载。默认 true（与 0.1.x 行为一致）。 */
+    val allowedOverMetered: Boolean = true,
+    /** 是否允许漫游时下载。默认 true（与 0.1.x 行为一致）。 */
+    val allowedOverRoaming: Boolean = true,
 ) {
     init {
         require(manifestUrl.isNotBlank()) { "manifestUrl must not be blank" }

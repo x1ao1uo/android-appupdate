@@ -15,7 +15,7 @@ import java.io.File
 
 /** 下载能力的窄接口：AppUpdate 依赖它，测试可注入 fake。 */
 internal interface DownloadGateway {
-    fun enqueue(manifest: UpdateManifest): Long
+    fun enqueue(manifest: UpdateManifest, config: AppUpdateConfig): Long
     fun progress(id: Long): Flow<UpdateDownloader.Progress>
     fun completedFile(id: Long): File?
     fun failureReason(id: Long): Int
@@ -37,16 +37,15 @@ internal class UpdateDownloader(private val context: Context) : DownloadGateway 
     private val manager: DownloadManager
         get() = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
-    override fun enqueue(manifest: UpdateManifest): Long {
+    override fun enqueue(manifest: UpdateManifest, config: AppUpdateConfig): Long {
         val request = DownloadManager.Request(Uri.parse(manifest.apkUrl)).apply {
             val label = manifest.versionName.ifBlank { manifest.versionCode.toString() }
             setTitle("Update $label")
             if (manifest.notes.isNotBlank()) setDescription(manifest.notes.take(120))
             setMimeType(APK_MIME_TYPE)
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            // 产品决定：不做任何网络类型限制，移动网络、漫游都直接下，别让用户「等 Wi-Fi」。
-            setAllowedOverMetered(true)
-            setAllowedOverRoaming(true)
+            setAllowedOverMetered(config.allowedOverMetered)
+            setAllowedOverRoaming(config.allowedOverRoaming)
             setDestinationInExternalFilesDir(
                 context,
                 Environment.DIRECTORY_DOWNLOADS,

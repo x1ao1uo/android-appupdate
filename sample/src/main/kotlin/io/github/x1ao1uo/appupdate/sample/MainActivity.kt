@@ -122,6 +122,7 @@ class MainActivity : Activity() {
         InstallStatus.CONFLICT -> "version conflict with the installed package"
         InstallStatus.INCOMPATIBLE -> "apk is incompatible with this device"
         InstallStatus.INVALID -> "apk cannot be parsed"
+        InstallStatus.TIMEOUT -> "install timed out, try again"
         InstallStatus.STORAGE -> "not enough storage"
         InstallStatus.FAILURE -> "install failed"
         InstallStatus.NOT_CONFIGURED -> "AppUpdate.configure() was not called"

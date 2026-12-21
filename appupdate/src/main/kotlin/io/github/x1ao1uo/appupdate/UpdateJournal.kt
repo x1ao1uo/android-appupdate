@@ -1,5 +1,6 @@
 package io.github.x1ao1uo.appupdate
 
+import android.annotation.SuppressLint
 import android.content.Context
 
 /**
@@ -35,7 +36,10 @@ internal class UpdateJournal(context: Context) {
     val installedVersionCode: Long
         get() = prefs.getLong(KEY_INSTALLED, 0L)
 
+    // 下面用 commit() 而不是 apply() 是有意的：进程随时会被系统杀掉，必须同步落盘。
+
     /** 记录安装开始，同时清空下载字段（安装开始意味着下载已完成）。 */
+    @SuppressLint("ApplySharedPref")
     fun beginInstall(targetCode: Long, sessionId: Int) {
         prefs.edit()
             .putLong(KEY_TARGET, targetCode)
@@ -46,6 +50,7 @@ internal class UpdateJournal(context: Context) {
     }
 
     /** 记录下载开始。 */
+    @SuppressLint("ApplySharedPref")
     fun beginDownload(downloadId: Long, manifestJson: String) {
         prefs.edit()
             .putLong(KEY_DOWNLOAD, downloadId)
@@ -62,6 +67,7 @@ internal class UpdateJournal(context: Context) {
     }
 
     /** 只清在途安装字段（回执已处理时用），不动已装待确认标记。 */
+    @SuppressLint("ApplySharedPref")
     fun clearInstall() {
         prefs.edit()
             .remove(KEY_TARGET)
@@ -70,6 +76,7 @@ internal class UpdateJournal(context: Context) {
     }
 
     /** 记录「已装待确认」：清掉在途记录，只留这一个标记等宿主消费。 */
+    @SuppressLint("ApplySharedPref")
     fun markInstalled(versionCode: Long) {
         prefs.edit()
             .putLong(KEY_INSTALLED, versionCode)
@@ -80,6 +87,7 @@ internal class UpdateJournal(context: Context) {
             .commit()
     }
 
+    @SuppressLint("ApplySharedPref")
     fun clear() {
         prefs.edit()
             .remove(KEY_TARGET)

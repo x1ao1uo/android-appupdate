@@ -77,7 +77,7 @@ class AppUpdateTest {
     @Test
     fun checkNewVersionGoesAvailable() = runTest(dispatcher) {
         AppUpdate.configure(AppUpdateConfig(manifestUrl = manifestUrl))
-        AppUpdate.source { manifest }
+        AppUpdate.setSource { manifest }
 
         val result = AppUpdate.check(context)
 
@@ -88,7 +88,7 @@ class AppUpdateTest {
     @Test
     fun checkNoUpdateGoesIdle() = runTest(dispatcher) {
         AppUpdate.configure(AppUpdateConfig(manifestUrl = manifestUrl))
-        AppUpdate.source { UpdateManifest(versionCode = 0, apkUrl = "https://example.com/app.apk") }
+        AppUpdate.setSource { UpdateManifest(versionCode = 0, apkUrl = "https://example.com/app.apk") }
 
         assertNull(AppUpdate.check(context))
         assertEquals(UpdateState.Idle, AppUpdate.state.value)
@@ -97,7 +97,7 @@ class AppUpdateTest {
     @Test
     fun checkFailureGoesFailedNetworkError() = runTest(dispatcher) {
         AppUpdate.configure(AppUpdateConfig(manifestUrl = manifestUrl))
-        AppUpdate.source { null }
+        AppUpdate.setSource { null }
 
         assertNull(AppUpdate.check(context))
         assertEquals(UpdateState.Failed(InstallStatus.NETWORK_ERROR), AppUpdate.state.value)
@@ -108,7 +108,7 @@ class AppUpdateTest {
         val gate = CompletableDeferred<Unit>()
         var calls = 0
         AppUpdate.configure(AppUpdateConfig(manifestUrl = manifestUrl))
-        AppUpdate.source(UpdateSource {
+        AppUpdate.setSource(UpdateSource {
             calls++
             gate.await()
             manifest
@@ -141,7 +141,7 @@ class AppUpdateTest {
         downloader.progressFlow = flowOf(UpdateDownloader.Progress(3, 3, DownloadManager.STATUS_SUCCESSFUL))
         downloader.file = tempApk()
         AppUpdate.configure(AppUpdateConfig(manifestUrl = manifestUrl, autoInstall = false))
-        AppUpdate.source { manifest }
+        AppUpdate.setSource { manifest }
         AppUpdate.check(context)
 
         AppUpdate.download(context)
@@ -161,7 +161,7 @@ class AppUpdateTest {
         downloader.progressFlow = flowOf(UpdateDownloader.Progress(3, 3, DownloadManager.STATUS_SUCCESSFUL))
         downloader.file = tempApk()
         AppUpdate.configure(AppUpdateConfig(manifestUrl = manifestUrl, autoInstall = false))
-        AppUpdate.source { manifest }
+        AppUpdate.setSource { manifest }
         AppUpdate.check(context)
         AppUpdate.download(context)
         advanceUntilIdle()
@@ -179,13 +179,76 @@ class AppUpdateTest {
     }
 
     @Test
+    fun setSourceIsUsedForCheck() = runTest(dispatcher) {
+        AppUpdate.configure(AppUpdateConfig(manifestUrl = manifestUrl))
+        AppUpdate.setSource { manifest }
+        assertEquals(manifest, AppUpdate.check(context))
+    }
+
+    @Test
+    fun cancelStopsDownload() = runTest(dispatcher) {
+        downloader.progressFlow = flow {
+            emit(UpdateDownloader.Progress(0, 0, DownloadManager.STATUS_RUNNING))
+            awaitCancellation()
+        }
+        AppUpdate.configure(AppUpdateConfig(manifestUrl = manifestUrl))
+        AppUpdate.setSource { manifest }
+        AppUpdate.check(context)
+        AppUpdate.download(context)
+        advanceUntilIdle()
+
+        AppUpdate.cancel()
+        advanceUntilIdle()
+
+        assertEquals(UpdateState.Idle, AppUpdate.state.value)
+        assertEquals(listOf(downloader.enqueuedIds.single()), downloader.removed)
+        assertEquals(-1L, UpdateJournal(context).downloadId)
+    }
+
+    @Test
+    fun cancelIsNoOpWhileInstalling() = runTest(dispatcher) {
+        downloader.progressFlow = flowOf(UpdateDownloader.Progress(3, 3, DownloadManager.STATUS_SUCCESSFUL))
+        downloader.file = tempApk()
+        AppUpdate.configure(AppUpdateConfig(manifestUrl = manifestUrl))
+        AppUpdate.setSource { manifest }
+        AppUpdate.check(context)
+        AppUpdate.download(context)
+        advanceUntilIdle()
+        assertEquals(UpdateState.Installing, AppUpdate.state.value)
+
+        AppUpdate.cancel()
+        advanceUntilIdle()
+
+        assertEquals(UpdateState.Installing, AppUpdate.state.value)
+    }
+
+    @Test
+    fun downloadPassesConfigToDownloader() = runTest(dispatcher) {
+        downloader.progressFlow = flowOf(UpdateDownloader.Progress(3, 3, DownloadManager.STATUS_SUCCESSFUL))
+        downloader.file = tempApk()
+        val cfg = AppUpdateConfig(
+            manifestUrl = manifestUrl,
+            autoInstall = false,
+            allowedOverMetered = false,
+            allowedOverRoaming = false,
+        )
+        AppUpdate.configure(cfg)
+        AppUpdate.setSource { manifest }
+        AppUpdate.check(context)
+        AppUpdate.download(context)
+        advanceUntilIdle()
+
+        assertEquals(cfg, downloader.lastConfig)
+    }
+
+    @Test
     fun resetCancelsDownload() = runTest(dispatcher) {
         downloader.progressFlow = flow {
             emit(UpdateDownloader.Progress(0, 0, DownloadManager.STATUS_RUNNING))
             awaitCancellation()
         }
         AppUpdate.configure(AppUpdateConfig(manifestUrl = manifestUrl))
-        AppUpdate.source { manifest }
+        AppUpdate.setSource { manifest }
         AppUpdate.check(context)
 
         AppUpdate.download(context)
@@ -204,7 +267,7 @@ class AppUpdateTest {
         downloader.progressFlow = flowOf(UpdateDownloader.Progress(0, 0, DownloadManager.STATUS_FAILED))
         downloader.failureReasonValue = DownloadManager.ERROR_DEVICE_NOT_FOUND
         AppUpdate.configure(AppUpdateConfig(manifestUrl = manifestUrl))
-        AppUpdate.source { manifest }
+        AppUpdate.setSource { manifest }
         AppUpdate.check(context)
 
         AppUpdate.download(context)
@@ -229,9 +292,11 @@ class AppUpdateTest {
         var progressFlow: Flow<UpdateDownloader.Progress> = flowOf()
         var file: File? = null
         var failureReasonValue = 0
+        var lastConfig: AppUpdateConfig? = null
 
-        override fun enqueue(manifest: UpdateManifest): Long {
+        override fun enqueue(manifest: UpdateManifest, config: AppUpdateConfig): Long {
             enqueueCount++
+            lastConfig = config
             val id = 1000L + enqueuedIds.size
             enqueuedIds += id
             return id

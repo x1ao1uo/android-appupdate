@@ -50,4 +50,12 @@ class InstallStatusTest {
     fun `unknown status falls back to generic failure`() {
         assertEquals(InstallStatus.FAILURE, InstallStatus.fromPackageInstaller(-12345))
     }
+
+    @Test
+    fun `timeout has its own reason`() {
+        assertEquals(
+            InstallStatus.TIMEOUT,
+            InstallStatus.fromPackageInstaller(PackageInstaller.STATUS_FAILURE_TIMEOUT),
+        )
+    }
 }
