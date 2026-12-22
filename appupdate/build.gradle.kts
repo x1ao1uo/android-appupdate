@@ -8,7 +8,8 @@ plugins {
 
 android {
     namespace = "io.github.x1ao1uo.appupdate"
-    compileSdk = 37
+    // 库用到的最高 API 是 34（setRequestUpdateOwnership）；它同时是 AAR metadata 的 minCompileSdk
+    compileSdk = 34
 
     defaultConfig {
         minSdk = 24

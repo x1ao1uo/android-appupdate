@@ -6,12 +6,13 @@ plugins {
 
 android {
     namespace = "io.github.x1ao1uo.appupdate.sample"
-    compileSdk = 37
+    // 钉在库的最低门槛上：sample 能编过 = 消费方 compileSdk 34 一定引得进来
+    compileSdk = 34
 
     defaultConfig {
         applicationId = "io.github.x1ao1uo.appupdate.sample"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
     }
