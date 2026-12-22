@@ -7,7 +7,7 @@ more usable, without growing the dependency surface".
 ## Building and testing
 
 Requirements: JDK 21 (the Kotlin toolchain is 21 with `-Xjdk-release=17`) and the
-Android SDK (compileSdk 37). Gradle downloads everything else through the wrapper.
+Android SDK (compileSdk 34). Gradle downloads everything else through the wrapper.
 
 ```bash
 # unit tests + lint + assemble
