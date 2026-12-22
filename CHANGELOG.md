@@ -11,16 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- 消费方门槛降到「Kotlin ≥ 2.1、`compileSdk ≥ 34`」——0.2.1 的 AAR 要求 Kotlin ≥ 2.5 且 compileSdk ≥ 37，绝大多数在产项目引不进来（审计报告 P0-1 / P0-2）：
-  - Kotlin 2.5.0 → 2.2.10（= AGP 9.5.3 自带版本）：AAR metadata 2.5.0 → 2.2.0，传递依赖 `kotlin-stdlib` 2.5.0 → 2.2.10
-  - `kotlinx-serialization` 1.13.0 → 1.9.0（metadata 2.4.0 → 2.2.0；1.10+ 是 2.3.0，Kotlin 2.2 编译器读不了）
+- 消费方门槛降到「Kotlin ≥ 2.1、`compileSdk ≥ 34`」——0.2.1 的 AAR 是 Kotlin 2.5.0 编译的（metadata 2.5.0，要消费方 Kotlin ≥ 2.4 才读得动）且 `minCompileSdk=37`，绝大多数在产项目引不进来（审计报告 P0-1 / P0-2）：
+  - Kotlin 2.5.0 → 2.2.10（= AGP 9.5.3 自带版本）：AAR metadata 2.5.0 → 2.2.0，POM 声明的 `kotlin-stdlib` 2.5.0 → 2.2.10
+  - `kotlinx-serialization` 1.13.0 → 1.9.0（metadata 2.4.0 → 2.2.0；1.11 是 2.3.0、1.13 是 2.4.0，Kotlin 2.1 消费方读不动，要和库一样压到 2.2.0）
   - `appupdate` / `sample` 的 `compileSdk` 37 → 34（AAR metadata 的 `minCompileSdk` 随之降到 34），`sample` 的 `targetSdk` 36 → 34
   - 公开 API、清单与行为不变；0.2.1 的消费方只需把版本号换成 0.2.2
 - 0.2.1 tag 的依赖校验缺漏（`aapt2` 的 linux/windows classifier）随本版进入 tag（审计报告 P0-4）
 
 ### Changed
 
-- 测试依赖 `mockwebserver` 5.5.1 → 5.3.2（`okhttp-android` 5.4+ 要求 compileSdk ≥ 36，与库的 compileSdk 34 冲突；仅测试用，不进发布物）
+- 测试依赖 `mockwebserver` 5.5.1 → 5.3.2（`okhttp-android` 5.4 起要求 compileSdk ≥ 36、5.5 起 ≥ 37，与库的 compileSdk 34 冲突；仅测试用，不进发布物）
+- Robolectric 固定跑 SDK 37（新增 `appupdate/src/test/resources/robolectric.properties`）：compileSdk 降到 34 后单测清单的 targetSdk 跟着变成 34，不钉住就丢了 API 35–37 的测试覆盖
 - JitPack 预装平台 `android-37` → `android-34`
 - 依赖校验补上本版新解析到的构件 checksum
 
