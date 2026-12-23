@@ -11,8 +11,8 @@ body:
     id: version
     attributes:
       label: Library version
-      description: The coordinate you depend on, e.g. com.github.x1ao1uo:android-appupdate:0.2.0
-      placeholder: com.github.x1ao1uo:android-appupdate:0.2.0
+      description: The coordinate you depend on, e.g. com.github.x1ao1uo:android-appupdate:0.2.2
+      placeholder: com.github.x1ao1uo:android-appupdate:0.2.2
     validations:
       required: true
   - type: input

@@ -32,8 +32,8 @@
 
 ### 环境要求
 
-- 消费方 `compileSdk ≥ 37`（AAR metadata 要求），`minSdk 24`
-- 源码构建：JDK 21（Kotlin 工具链 21 + `-Xjdk-release=17`）、AGP 9.5.x、Kotlin 2.5.x
+- 消费方：Kotlin 编译器 ≥ 2.1（库与依赖的 metadata 都是 2.2.0）、`compileSdk ≥ 34`、`minSdk 24`；已用 AGP 9.5.x 自带 Kotlin 2.2.10 + compileSdk 34 实测
+- 源码构建：JDK 21（Kotlin 工具链 21 + `-Xjdk-release=17`）、AGP 9.5.x、Kotlin 2.2.10（AGP 自带）
 
 ### 接入
 
@@ -49,11 +49,11 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.github.x1ao1uo:android-appupdate:0.2.0")
+    implementation("com.github.x1ao1uo:android-appupdate:0.2.2")
 }
 ```
 
-坐标 `com.github.x1ao1uo:android-appupdate:0.2.0`（JitPack 会把 `<user>/<repo>` 折叠成 `com.github.<user>:<repo>`，模块名不进商品坐标）。`minSdk 24`。库清单已带 `INTERNET` 与 `REQUEST_INSTALL_PACKAGES`，无需重复声明。
+坐标 `com.github.x1ao1uo:android-appupdate:0.2.2`（JitPack 会把 `<user>/<repo>` 折叠成 `com.github.<user>:<repo>`，模块名不进商品坐标）。`minSdk 24`。库清单已带 `INTERNET` 与 `REQUEST_INSTALL_PACKAGES`，无需重复声明。
 
 ### 快速开始
 
@@ -247,8 +247,8 @@ See [CHANGELOG.md](CHANGELOG.md) for changes.
 
 ### Requirements
 
-- Consumer `compileSdk ≥ 37` (AAR metadata), `minSdk 24`
-- Building from source: JDK 21 (Kotlin toolchain 21 + `-Xjdk-release=17`), AGP 9.5.x, Kotlin 2.5.x
+- Consumer: Kotlin compiler ≥ 2.1 (the library and its dependencies all carry metadata 2.2.0), `compileSdk ≥ 34`, `minSdk 24`; tested with AGP 9.5.x built-in Kotlin 2.2.10 + compileSdk 34
+- Building from source: JDK 21 (Kotlin toolchain 21 + `-Xjdk-release=17`), AGP 9.5.x, Kotlin 2.2.10 (the one AGP ships)
 
 ### Setup
 
@@ -264,11 +264,11 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.github.x1ao1uo:android-appupdate:0.2.0")
+    implementation("com.github.x1ao1uo:android-appupdate:0.2.2")
 }
 ```
 
-Coordinate `com.github.x1ao1uo:android-appupdate:0.2.0` (JitPack folds `<user>/<repo>` into `com.github.<user>:<repo>`; the module name is not part of the coordinate). `minSdk 24`. The library manifest already declares `INTERNET` and `REQUEST_INSTALL_PACKAGES` — no need to repeat them.
+Coordinate `com.github.x1ao1uo:android-appupdate:0.2.2` (JitPack folds `<user>/<repo>` into `com.github.<user>:<repo>`; the module name is not part of the coordinate). `minSdk 24`. The library manifest already declares `INTERNET` and `REQUEST_INSTALL_PACKAGES` — no need to repeat them.
 
 ### Quick start
 
