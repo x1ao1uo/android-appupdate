@@ -7,7 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-21
+## [0.2.2] - 2026-12-22
+
+### Fixed
+
+- 消费方门槛降到「Kotlin ≥ 2.1、`compileSdk ≥ 34`」——0.2.1 的 AAR 是 Kotlin 2.5.0 编译的（metadata 2.5.0，要消费方 Kotlin ≥ 2.4 才读得动）且 `minCompileSdk=37`，绝大多数在产项目引不进来（审计报告 P0-1 / P0-2）：
+  - Kotlin 2.5.0 → 2.2.10（= AGP 9.5.3 自带版本）：AAR metadata 2.5.0 → 2.2.0，POM 声明的 `kotlin-stdlib` 2.5.0 → 2.2.10
+  - `kotlinx-serialization` 1.13.0 → 1.9.0（metadata 2.4.0 → 2.2.0；1.11 是 2.3.0、1.13 是 2.4.0，Kotlin 2.1 消费方读不动，要和库一样压到 2.2.0）
+  - `appupdate` / `sample` 的 `compileSdk` 37 → 34（AAR metadata 的 `minCompileSdk` 随之降到 34），`sample` 的 `targetSdk` 36 → 34
+  - 公开 API、清单与行为不变；0.2.1 的消费方只需把版本号换成 0.2.2
+- 0.2.1 tag 的依赖校验缺漏（`aapt2` 的 linux/windows classifier）随本版进入 tag（审计报告 P0-4）
+
+### Changed
+
+- 测试依赖 `mockwebserver` 5.5.1 → 5.3.2（`okhttp-android` 5.4 起要求 compileSdk ≥ 36、5.5 起 ≥ 37，与库的 compileSdk 34 冲突；仅测试用，不进发布物）
+- Robolectric 固定跑 SDK 37（新增 `appupdate/src/test/resources/robolectric.properties`）：compileSdk 降到 34 后单测清单的 targetSdk 跟着变成 34，不钉住就丢了 API 35–37 的测试覆盖
+- JitPack 预装平台 `android-37` → `android-34`
+- 依赖校验补上本版新解析到的构件 checksum
+
+## [0.2.1] - 2026-12-21
 
 ### Added
 
@@ -28,6 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 依赖划分：`kotlinx-coroutines-core` 显式 `api`，`kotlinx-coroutines-android` 改 `implementation`
 - `InstallResultReceiver` 与两个 intent 常量改为 `internal`（JVM 类名不变，manifest 里的静态注册照常工作）
 - `UpdateJournal` 中必须同步落盘的写入加 `@SuppressLint("ApplySharedPref")` 并注明原因
+
+### Fixed
+
+- 补全冷缓存下才会解析到的 6 个 BOM/parent checksum（`bc-jdk18on-bom` / `guava-parent` / `junit-bom` / `kotlin-gradle-plugins-bom`）：0.2.0 首次 JitPack 构建被依赖校验拦下，改以 0.2.1 发布
 
 ## [0.1.2] - 2026-12-21
 
@@ -92,8 +114,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 回执：库清单静态注册 `InstallResultReceiver`（`exported=false`），`EXTRA_STATUS` 映射为 `InstallStatus` 枚举
 - 15 个纯 JVM 单测：清单解析、状态码映射、版本比较、SHA-256、进度换算
 
-[Unreleased]: https://github.com/x1ao1uo/android-appupdate/compare/0.2.0...HEAD
-[0.2.0]: https://github.com/x1ao1uo/android-appupdate/compare/0.1.2...0.2.0
+[Unreleased]: https://github.com/x1ao1uo/android-appupdate/compare/0.2.2...HEAD
+[0.2.2]: https://github.com/x1ao1uo/android-appupdate/compare/0.2.1...0.2.2
+[0.2.1]: https://github.com/x1ao1uo/android-appupdate/compare/0.1.2...0.2.1
 [0.1.2]: https://github.com/x1ao1uo/android-appupdate/compare/0.1.1...0.1.2
 [0.1.1]: https://github.com/x1ao1uo/android-appupdate/compare/0.1.0...0.1.1
 [0.1.0]: https://github.com/x1ao1uo/android-appupdate/releases/tag/0.1.0

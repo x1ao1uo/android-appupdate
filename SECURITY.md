@@ -5,7 +5,7 @@
 | Version | Supported |
 | --- | --- |
 | 0.2.x (current) | yes |
-| < 0.2.0 | no — please upgrade |
+| < 0.2.1 | no — please upgrade |
 
 ## Reporting a vulnerability
 

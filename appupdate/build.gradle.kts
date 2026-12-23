@@ -8,7 +8,8 @@ plugins {
 
 android {
     namespace = "io.github.x1ao1uo.appupdate"
-    compileSdk = 37
+    // 库用到的最高 API 是 34（PackageInstaller.STATUS_FAILURE_TIMEOUT，常量编译期内联）；它同时是 AAR metadata 的 minCompileSdk
+    compileSdk = 34
 
     defaultConfig {
         minSdk = 24
@@ -40,7 +41,7 @@ android {
 
 kotlin {
     explicitApi()
-    // Robolectric 跑 SDK 37 需要 Java 21；-Xjdk-release=17 保证不调用 17 以上 JDK API
+    // Robolectric 钉在 SDK 37（src/test/resources/robolectric.properties）需要 Java 21；-Xjdk-release=17 保证不调用 17 以上 JDK API
     jvmToolchain(21)
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
