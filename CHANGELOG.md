@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-28
+
+### Fixed
+
+- Every `DownloadManager` request now writes to a unique APK destination, so retrying the same version cannot overwrite a previous request's in-flight or completed file and fail SHA-256 verification.
+
 ## [0.2.2] - 2026-12-22
 
 ### Fixed

@@ -40,5 +40,22 @@ class UpdateDownloaderTest {
         downloader.remove(id)
         assertEquals(0, shadow.requestCount)
     }
+
+    @Test
+    fun retryingSameVersionUsesDifferentDestinationFiles() {
+        val context = RuntimeEnvironment.getApplication()
+        val downloader = UpdateDownloader(context)
+        val manifest = UpdateManifest(versionCode = 2, apkUrl = "https://example.com/app.apk")
+        val config = AppUpdateConfig(manifestUrl = "https://example.com/latest.json")
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val shadow = Shadows.shadowOf(dm)
+
+        val firstId = downloader.enqueue(manifest, config)
+        val secondId = downloader.enqueue(manifest, config)
+
+        val firstDestination = Shadows.shadowOf(shadow.getRequest(firstId)).destination
+        val secondDestination = Shadows.shadowOf(shadow.getRequest(secondId)).destination
+        assertNotEquals(firstDestination, secondDestination)
+    }
 }
 

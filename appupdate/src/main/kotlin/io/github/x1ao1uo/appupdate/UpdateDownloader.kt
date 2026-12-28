@@ -46,10 +46,12 @@ internal class UpdateDownloader(private val context: Context) : DownloadGateway 
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             setAllowedOverMetered(config.allowedOverMetered)
             setAllowedOverRoaming(config.allowedOverRoaming)
+            // DownloadManager does not replace an existing destination safely when a retry
+            // enqueues the same version while the previous item still owns that file.
             setDestinationInExternalFilesDir(
                 context,
                 Environment.DIRECTORY_DOWNLOADS,
-                "update-${manifest.versionCode}.apk",
+                "update-${manifest.versionCode}-${java.util.UUID.randomUUID()}.apk",
             )
         }
         return manager.enqueue(request)
