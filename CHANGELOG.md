@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `AGENTS.md` (repository collaboration rules: zero-UI/zero-OkHttp/zero-Compose boundary, explicit API mode, `libVersion` must equal the release tag, dependency verification metadata refresh, JitPack publishing flow) and `CLAUDE.md` (single `@AGENTS.md` reference).
+
+
 ## [0.2.3] - 2026-12-28
 
 ### Fixed
