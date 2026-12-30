@@ -441,3 +441,7 @@ Build: `./gradlew :appupdate:testDebugUnitTest :appupdate:lintRelease :appupdate
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
+
+## Android Debug / 测试版发布政策（2026-12-30 起）
+
+自 2026-12-30 起，不再发布 Android Debug / 测试 APK，也不再通过 OTA 通道发布或分发 Debug / 测试版，只发布正式版。内部验证仅在本地或独立 Android 模拟器完成。历史归档只保留作历史记录，不再作为发布或灾备通道；保留历史产物，不删除。
