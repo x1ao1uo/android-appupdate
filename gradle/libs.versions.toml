@@ -1,7 +1,7 @@
 [versions]
 agp = "9.5.3"
 # 锁在 AGP 9.5.3 自带的 Kotlin 上：再高会抬高 AAR metadata 版本（2.3 → 2.3.0、2.5 → 2.5.0），消费方编译器也得跟着 ≥ 2.2、≥ 2.4 才读得动
-kotlin = "2.2.10"
+kotlin = "2.5.0"
 coroutines = "1.11.0"
 # 1.9.0 的 metadata 是 2.2.0（消费方 Kotlin ≥ 2.1 可读）；1.11 是 2.3.0（要 ≥ 2.2），1.13 是 2.4.0（要 ≥ 2.3）
 serialization = "1.9.0"
